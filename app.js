@@ -111,12 +111,14 @@ const searchPlaceholders = {
 };
 
 function getSchemas() {
+  let guruFields = ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon"];
+  if (currentUser && currentUser.canManagePriv) guruFields.push("Privilege");
+  if (currentUser && currentUser.isAdmin) guruFields.push("Akses");
+
   return {
     Murid: ["MuridID", "Nama", "No Kad Pengenalan", "Jantina", "TarikhLahir", "KelasID", "Nama Bapa", "Nama Ibu", "No Telefon", "Alamat"],
     Kelas: ["KelasID", "Nama Kelas", "Guru Kelas"],
-    Guru: currentUser && currentUser.isAdmin
-      ? ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon", "Privilege", "Akses"]
-      : ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon"]
+    Guru: guruFields
   };
 }
 
@@ -698,7 +700,6 @@ function renderList() {
   currentDisplayedItems = items;
 
   container.innerHTML = items.map((item, idx) => {
-    // Tekan kad -> Buka Mod View dahulu
     if (currentTab === "Murid") {
       const recId = item["MuridID"] || `M-${idx}`;
       const isRevealed = revealedIds.has(recId);
@@ -741,14 +742,16 @@ function renderList() {
     const displayTel = isRevealed ? (item["No Telefon"] || "Tiada No. Tel") : maskPhone(item["No Telefon"]);
     const displayEmail = item["Alamat Email"] ? (isRevealed ? item["Alamat Email"] : maskEmail(item["Alamat Email"])) : "";
 
-    const adminBadges = (currentUser && currentUser.isAdmin)
-      ? `${item["Privilege"] ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded th-accent-soft font-semibold">${item["Privilege"]}</span>` : ""}
-         ${item["Akses"] ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-500/15 text-emerald-500" : "bg-red-500/15 text-red-500"}">${item["Akses"]}</span>` : ""}`
+    const privBadge = (currentUser && currentUser.canManagePriv && item["Privilege"])
+      ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded th-accent-soft font-semibold">${item["Privilege"]}</span>`
+      : "";
+    const accessBadge = (currentUser && currentUser.isAdmin && item["Akses"])
+      ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-500/15 text-emerald-500" : "bg-red-500/15 text-red-500"}">${item["Akses"]}</span>`
       : "";
 
     return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer flex justify-between items-center gap-2">
       <div class="min-w-0">
-        <span class="text-xs font-mono th-muted">${item["GuruID"] || ""}</span>${adminBadges}
+        <span class="text-xs font-mono th-muted">${item["GuruID"] || ""}</span>${privBadge}${accessBadge}
         <h3 class="font-bold th-text truncate">${item["Nama"] || "-"}</h3>
         <p class="text-xs th-muted">${item["Jawatan"] || "-"} &bull; ${displayTel}</p>
         ${displayEmail ? `<p class="text-[11px] th-muted truncate mt-0.5">${displayEmail}</p>` : ""}
@@ -773,7 +776,6 @@ function openViewModal(idx) {
   };
   document.getElementById("viewModalTitle").innerText = titles[currentTab];
 
-  // Ikon Edit & Remove di penjuru atas kanan (ikut tahap kuasa)
   let actionIcons = "";
   if (canDo(currentTab, "edit")) {
     actionIcons += `<button type="button" onclick="switchViewToEdit()" title="Edit Rekod" class="th-accent-soft p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#9999;&#65039;</button>`;
@@ -849,7 +851,10 @@ function openEditModal(idx = null) {
     const val = item ? String(item[f] || "").replace(/"/g, "&quot;") : "";
 
     if (f === "Privilege") {
-      const levels = ["View", "PV1", "PV2", "PV3", "Admin"];
+      // Admin boleh pilih sampai Admin; PV3 hanya boleh pilih sampai PV3
+      const levels = (currentUser && currentUser.isAdmin)
+        ? ["View", "PV1", "PV2", "PV3", "Admin"]
+        : ["View", "PV1", "PV2", "PV3"];
       return `<div>
         <label class="block text-xs font-semibold th-muted mb-1">Tahap Kuasa (Privilege)</label>
         <select name="Privilege" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
