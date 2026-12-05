@@ -17,7 +17,7 @@
       <p class="text-sm text-slate-500 mt-1 mb-4">Masukkan PIN Guru untuk akses pangkalan data</p>
       <input id="pinInput" type="password" inputmode="numeric" placeholder="Masukkan PIN"
         class="w-full border rounded-xl px-4 py-3 text-center text-lg tracking-widest mb-3 focus:outline-blue-600">
-      <button onclick="login()" class="w-full bg-blue-700 text-white font-semibold py-3 rounded-xl">Masuk</button>
+      <button onclick="login()" id="loginBtn" class="w-full bg-blue-700 text-white font-semibold py-3 rounded-xl">Masuk</button>
       <p id="loginErr" class="text-red-500 text-xs mt-2 hidden">PIN salah atau gagal sambung ke server.</p>
     </div>
   </div>
@@ -71,7 +71,6 @@ let currentTab = "Murid";
 let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
 
-// Nama lajur dipadankan tepat dengan Google Sheet terkini
 const schemas = {
   Murid: ["MuridID", "Nama", "No Kad Pengenalan", "Jantina", "TarikhLahir", "KelasID", "Nama Bapa", "Nama Ibu", "No Telefon", "Alamat"],
   Kelas: ["KelasID", "Nama Kelas", "Guru Kelas"],
@@ -87,48 +86,43 @@ if (userPin) {
 
 async function login() {
   const pin = document.getElementById("pinInput").value.trim();
+  const btn = document.getElementById("loginBtn");
+  const err = document.getElementById("loginErr");
   if (!pin) return;
+
+  btn.innerText = "Menyemak...";
+  btn.disabled = true;
+  err.classList.add("hidden");
   userPin = pin;
+
   const ok = await loadData();
+  btn.innerText = "Masuk";
+  btn.disabled = false;
+
   if (ok) {
     localStorage.setItem("ppki_pin", pin);
     document.getElementById("loginScreen").classList.add("hidden");
   } else {
-    document.getElementById("loginErr").classList.remove("hidden");
+    err.classList.remove("hidden");
   }
 }
 
 async function loadData() {
   document.getElementById("loading").classList.remove("hidden");
   try {
-    const res = await fetch(`${API_URL}?pin=${encodeURIComponent(userPin)}`); const data = await res.json(); document.getElementById("loading").classList.add("hidden"); if (data.status !== "success") return false; db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru }; renderList(); return true; } catch (e) { document.getElementById("loading").classList.add("hidden"); return false; } }  function switchTab(tab) { currentTab = tab; document.querySelectorAll(".tab-btn").forEach(b => b.className = "tab-btn text-slate-500 text-sm py-1 px-4"); document.getElementById(`tab-${tab}`).className = "tab-btn text-blue-700 font-bold text-sm py-1 px-4";
-  renderList();
+    const res = await fetch(`${API_URL}?pin=${encodeURIComponent(userPin)}`);
+    const data = await res.json();
+    document.getElementById("loading").classList.add("hidden");
+    if (data.status !== "success") return false;
+    db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru };
+    renderList();
+    return true;
+  } catch (e) {
+    document.getElementById("loading").classList.add("hidden");
+    return false;
+  }
 }
 
-function renderList() {
-  const q = document.getElementById("searchBox").value.toLowerCase();
-  const container = document.getElementById("listContainer");
-  const items = db[currentTab].filter(item => Object.values(item).some(v => String(v).toLowerCase().includes(q)));
-
-  container.innerHTML = items.map((item, idx) => {
-    if (currentTab === "Murid") {
-      return `<div onclick='openModal(${idx})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer">
-        <div class="flex justify-between items-start">
-          <div>
-            <span class="text-xs font-mono text-slate-400">${item["MuridID"] || ""}</span>
-            <h3 class="font-bold text-slate-900">${item["Nama"] || "-"}</h3>
-          </div>
-          <span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2 py-0.5 rounded">${item["KelasID"] || "-"}</span>
-        </div>
-        <p class="text-xs text-slate-500 mt-1">IC: ${item["No Kad Pengenalan"] \vert{}\vert{} "-"} • ${item["Jantina"] || "-"}</p>
-        <p class="text-xs text-slate-600 mt-1">Tel: ${item["No Telefon"] || "-"}</p>
-      </div>`;
-    }
-    if (currentTab === "Kelas") {
-      return `<div onclick='openModal(${idx})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer flex justify-between items-center">
-        <div>
-          <span class="text-xs font-mono text-slate-400">${item["KelasID"] || ""}</span>
-          <h3 class="font-bold text-slate-900">Kelas ${item["Nama Kelas"] || "-"}</h3>
-          <p class="text-xs text-slate-500">Guru Kelas: ${item["Guru Kelas"] || "-"}</p>
-        </div>
-        <span class="
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll(".tab-btn").forEach(b => b.className = "tab-btn text-slate-500 text-sm py-1 px-4
