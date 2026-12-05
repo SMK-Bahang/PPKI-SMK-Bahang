@@ -5,47 +5,131 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PPKI SMK Bahang</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#1e40af">
+  <meta id="themeColorMeta" name="theme-color" content="#1e40af">
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Pemboleh ubah warna untuk setiap tema */
+    :root, [data-theme="default"] {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-card-sub: #f8fafc;
+      --bg-header: #1e40af;
+      --bg-header-btn: #1d4ed8;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-color: #e2e8f0;
+      --accent: #1d4ed8;
+      --accent-soft: #dbeafe;
+      --accent-text: #1e40af;
+      --hero-from: #2563eb;
+      --hero-to: #1e40af;
+    }
+
+    [data-theme="dark"] {
+      --bg-page: #090d16;
+      --bg-card: #111827;
+      --bg-card-sub: #1f2937;
+      --bg-header: #0f172a;
+      --bg-header-btn: #1e293b;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border-color: #1f2937;
+      --accent: #3b82f6;
+      --accent-soft: #1e3a8a;
+      --accent-text: #93c5fd;
+      --hero-from: #1d4ed8;
+      --hero-to: #0f172a;
+    }
+
+    [data-theme="emerald"] {
+      --bg-page: #ecfdf5;
+      --bg-card: #ffffff;
+      --bg-card-sub: #f0fdf4;
+      --bg-header: #065f46;
+      --bg-header-btn: #047857;
+      --text-main: #064e3b;
+      --text-muted: #4b635c;
+      --border-color: #d1fae5;
+      --accent: #059669;
+      --accent-soft: #d1fae5;
+      --accent-text: #065f46;
+      --hero-from: #10b981;
+      --hero-to: #065f46;
+    }
+
+    [data-theme="violet"] {
+      --bg-page: #f5f3ff;
+      --bg-card: #ffffff;
+      --bg-card-sub: #faf5ff;
+      --bg-header: #5b21b6;
+      --bg-header-btn: #6d28d9;
+      --text-main: #2e1065;
+      --text-muted: #6b5b8c;
+      --border-color: #ede9fe;
+      --accent: #7c3aed;
+      --accent-soft: #ede9fe;
+      --accent-text: #5b21b6;
+      --hero-from: #8b5cf6;
+      --hero-to: #5b21b6;
+    }
+
+    body { background-color: var(--bg-page); color: var(--text-main); transition: background-color 0.2s, color 0.2s; }
+    .th-header { background-color: var(--bg-header); }
+    .th-header-btn { background-color: var(--bg-header-btn); }
+    .th-card { background-color: var(--bg-card); border-color: var(--border-color); }
+    .th-card-sub { background-color: var(--bg-card-sub); border-color: var(--border-color); }
+    .th-text { color: var(--text-main); }
+    .th-muted { color: var(--text-muted); }
+    .th-border { border-color: var(--border-color); }
+    .th-accent-bg { background-color: var(--accent); color: #ffffff; }
+    .th-accent-soft { background-color: var(--accent-soft); color: var(--accent-text); }
+    .th-accent-text { color: var(--accent); }
+    .th-hero { background: linear-gradient(135deg, var(--hero-from), var(--hero-to)); color: #ffffff; }
+    .th-input { background-color: var(--bg-card); color: var(--text-main); border-color: var(--border-color); }
+    .th-input-readonly { background-color: var(--bg-card-sub); color: var(--text-muted); border-color: var(--border-color); }
+  </style>
 </head>
-<body class="bg-slate-100 text-slate-800 pb-24">
+<body class="pb-24">
 
   <!-- Skrin Log Masuk Emel -->
-  <div id="loginScreen" class="fixed inset-0 bg-blue-900 flex items-center justify-center p-6 z-50">
-    <div class="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl text-center">
-      <h1 class="text-xl font-bold text-blue-900">PPKI SMK Bahang</h1>
-      <p class="text-sm text-slate-500 mt-1 mb-4">Masukkan Emel Guru berdaftar untuk akses</p>
+  <div id="loginScreen" class="fixed inset-0 th-header flex items-center justify-center p-6 z-50">
+    <div class="th-card border rounded-2xl p-6 w-full max-w-sm shadow-xl text-center">
+      <h1 class="text-xl font-bold th-accent-text">PPKI SMK Bahang</h1>
+      <p class="text-sm th-muted mt-1 mb-4">Masukkan Emel Guru berdaftar untuk akses</p>
       <input id="emailInput" type="email" placeholder="contoh@moe.gov.my"
-        class="w-full border rounded-xl px-4 py-3 text-center text-sm mb-3 focus:outline-blue-600">
-      <button onclick="login()" id="loginBtn" class="w-full bg-blue-700 text-white font-semibold py-3 rounded-xl">Masuk</button>
+        class="w-full border th-input rounded-xl px-4 py-3 text-center text-sm mb-3 focus:outline-none">
+      <button onclick="login()" id="loginBtn" class="w-full th-accent-bg font-semibold py-3 rounded-xl">Masuk</button>
       <p id="loginErr" class="text-red-500 text-xs mt-2 hidden">Emel tidak sah atau belum dibenarkan oleh Admin.</p>
     </div>
   </div>
 
   <!-- Header -->
-  <header class="bg-blue-800 text-white p-4 sticky top-0 z-30 shadow">
+  <header class="th-header text-white p-4 sticky top-0 z-30 shadow">
     <div class="flex justify-between items-center max-w-2xl mx-auto gap-2">
       <div class="min-w-0">
         <h1 class="font-bold text-lg truncate">PPKI SMK Bahang</h1>
-        <p id="userBadge" class="text-xs text-blue-200 truncate">Sistem Maklumat Murid, Kelas & Guru</p>
+        <p id="userBadge" class="text-xs text-white/80 truncate">Sistem Maklumat Murid, Kelas & Guru</p>
       </div>
       <div class="text-right shrink-0">
         <div class="inline-flex items-center gap-1.5">
-          <button onclick="loadData()" id="syncBtn" class="bg-blue-700 hover:bg-blue-600 active:scale-95 transition px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5">
+          <button onclick="cycleTheme()" title="Tukar Tema" class="th-header-btn hover:opacity-90 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-medium">
+            <span id="themeIcon">&#127912;</span>
+          </button>
+          <button onclick="loadData()" id="syncBtn" class="th-header-btn hover:opacity-90 active:scale-95 transition px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5">
             <span>&#8635;</span> <span>Sync</span>
           </button>
           <button onclick="if(confirm('Log keluar dari akaun ini?')) logout()" title="Log Keluar" class="bg-red-500/90 hover:bg-red-500 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1">
             <span>&#9211;</span> <span class="hidden sm:inline">Logout</span>
           </button>
         </div>
-        <p id="lastSyncText" class="text-[10px] text-blue-200 mt-1">Last sync: -</p>
+        <p id="lastSyncText" class="text-[10px] text-white/75 mt-1">Last sync: -</p>
       </div>
     </div>
   </header>
 
   <!-- Kandungan Utama -->
   <main class="max-w-2xl mx-auto p-4">
-    <div id="loading" class="text-center py-10 text-slate-500 text-sm hidden">Memuatkan data...</div>
+    <div id="loading" class="text-center py-10 th-muted text-sm hidden">Memuatkan data...</div>
 
     <!-- Seksyen 1: Dashboard (Homepage) -->
     <section id="view-Dashboard" class="space-y-4"></section>
@@ -54,7 +138,7 @@
     <section id="view-List" class="hidden">
       <div class="flex gap-2 mb-3">
         <input id="searchBox" oninput="renderList()" type="text" placeholder="Cari nama murid, No. IC, kelas..."
-          class="flex-1 bg-white border rounded-xl px-3 py-2 text-sm shadow-sm">
+          class="flex-1 border th-input rounded-xl px-3 py-2 text-sm shadow-sm focus:outline-none">
         <button onclick="openModal()" id="addBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm whitespace-nowrap">+ Murid Baru</button>
       </div>
 
@@ -69,32 +153,32 @@
   </main>
 
   <!-- Navigasi Bawah -->
-  <nav class="fixed bottom-0 inset-x-0 bg-white border-t flex justify-around py-2 z-30 shadow-inner">
-    <button onclick="switchTab('Dashboard')" id="tab-Dashboard" class="tab-btn text-blue-700 font-bold text-xs py-1 px-2 flex flex-col items-center">
+  <nav class="fixed bottom-0 inset-x-0 th-card border-t flex justify-around py-2 z-30 shadow-inner">
+    <button onclick="switchTab('Dashboard')" id="tab-Dashboard" class="tab-btn th-accent-text font-bold text-xs py-1 px-2 flex flex-col items-center">
       <span class="text-base">&#127968;</span><span>Dashboard</span>
     </button>
-    <button onclick="switchTab('Murid')" id="tab-Murid" class="tab-btn text-slate-500 text-xs py-1 px-2 flex flex-col items-center">
+    <button onclick="switchTab('Murid')" id="tab-Murid" class="tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center">
       <span class="text-base">&#127891;</span><span>Murid</span>
     </button>
-    <button onclick="switchTab('Kelas')" id="tab-Kelas" class="tab-btn text-slate-500 text-xs py-1 px-2 flex flex-col items-center">
+    <button onclick="switchTab('Kelas')" id="tab-Kelas" class="tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center">
       <span class="text-base">&#127979;</span><span>Kelas</span>
     </button>
-    <button onclick="switchTab('Guru')" id="tab-Guru" class="tab-btn text-slate-500 text-xs py-1 px-2 flex flex-col items-center">
+    <button onclick="switchTab('Guru')" id="tab-Guru" class="tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center">
       <span class="text-base">&#128105;&#8205;&#127979;</span><span>Guru</span>
     </button>
-    <button onclick="switchTab('Tetapan')" id="tab-Tetapan" class="tab-btn text-slate-500 text-xs py-1 px-2 flex flex-col items-center">
+    <button onclick="switchTab('Tetapan')" id="tab-Tetapan" class="tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center">
       <span class="text-base">&#9881;&#65039;</span><span>Tetapan</span>
     </button>
   </nav>
 
   <!-- Modal Tambah / Edit -->
-  <div id="editModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-40">
-    <div class="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5">
-      <h2 id="modalTitle" class="font-bold text-lg mb-3">Edit Maklumat</h2>
+  <div id="editModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-40">
+    <div class="th-card border rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5 shadow-2xl">
+      <h2 id="modalTitle" class="font-bold text-lg mb-3 th-text">Edit Maklumat</h2>
       <form id="recordForm" onsubmit="saveRecord(event)" class="space-y-3"></form>
       <div class="flex gap-2 mt-5">
-        <button type="button" onclick="closeModal()" class="flex-1 bg-slate-200 py-2.5 rounded-xl text-sm font-semibold">Batal</button>
-        <button type="submit" form="recordForm" id="saveBtn" class="flex-1 bg-blue-700 text-white py-2.5 rounded-xl text-sm font-semibold">Simpan</button>
+        <button type="button" onclick="closeModal()" class="flex-1 th-card-sub border th-text py-2.5 rounded-xl text-sm font-semibold">Batal</button>
+        <button type="submit" form="recordForm" id="saveBtn" class="flex-1 th-accent-bg py-2.5 rounded-xl text-sm font-semibold">Simpan</button>
       </div>
     </div>
   </div>
