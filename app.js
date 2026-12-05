@@ -6,8 +6,35 @@ let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
 let lastSyncTime = null;
 
+// Pengurusan Tema
+const themes = [
+  { id: "default", name: "Default (Biru)", desc: "Tema rasmi biru cerah", color: "#1e40af", swatch: "bg-blue-700" },
+  { id: "dark", name: "Dark Mode", desc: "Gelap mesra mata waktu malam", color: "#0f172a", swatch: "bg-slate-900" },
+  { id: "emerald", name: "Zamrud (Emerald)", desc: "Hijau zamrud segar & tenang", color: "#065f46", swatch: "bg-emerald-700" },
+  { id: "violet", name: "Lavender (Violet)", desc: "Ungu moden & elegan", color: "#5b21b6", swatch: "bg-violet-700" }
+];
+let currentTheme = localStorage.getItem("ppki_theme") || "default";
+
+function applyTheme(themeId) {
+  currentTheme = themeId;
+  document.documentElement.setAttribute("data-theme", themeId);
+  localStorage.setItem("ppki_theme", themeId);
+  const found = themes.find(t => t.id === themeId) || themes[0];
+  const meta = document.getElementById("themeColorMeta");
+  if (meta) meta.setAttribute("content", found.color);
+  if (currentTab === "Tetapan") renderSettings();
+}
+
+function cycleTheme() {
+  const idx = themes.findIndex(t => t.id === currentTheme);
+  const next = themes[(idx + 1) % themes.length];
+  applyTheme(next.id);
+}
+
+applyTheme(currentTheme);
+
 // Tetapan mode susunan/tapisan senarai
-let filterMode = "all"; // Murid: "all" | "kelas" | "jantina" ; Guru: "all" | "jawatan"
+let filterMode = "all";
 let filterValue = "ALL";
 let currentDisplayedItems = [];
 
@@ -123,9 +150,9 @@ function switchTab(tab) {
   filterValue = "ALL";
 
   document.querySelectorAll(".tab-btn").forEach(b => {
-    b.className = "tab-btn text-slate-500 text-xs py-1 px-2 flex flex-col items-center";
+    b.className = "tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center";
   });
-  document.getElementById(`tab-${tab}`).className = "tab-btn text-blue-700 font-bold text-xs py-1 px-2 flex flex-col items-center";
+  document.getElementById(`tab-${tab}`).className = "tab-btn th-accent-text font-bold text-xs py-1 px-2 flex flex-col items-center";
 
   document.getElementById("view-Dashboard").classList.add("hidden");
   document.getElementById("view-List").classList.add("hidden");
@@ -168,16 +195,16 @@ function renderFilterBar() {
   }
 
   const pillClass = (active) => active
-    ? "bg-blue-700 text-white px-3 py-1 rounded-full text-xs font-semibold shadow-sm"
-    : "bg-white text-slate-600 border px-3 py-1 rounded-full text-xs font-medium hover:bg-slate-50";
+    ? "th-accent-bg px-3 py-1 rounded-full text-xs font-semibold shadow-sm"
+    : "th-card th-muted border px-3 py-1 rounded-full text-xs font-medium";
 
   const subPillClass = (active) => active
-    ? "bg-blue-100 text-blue-800 border border-blue-300 px-2.5 py-1 rounded-lg text-xs font-bold"
-    : "bg-white text-slate-600 border px-2.5 py-1 rounded-lg text-xs";
+    ? "th-accent-soft border th-border px-2.5 py-1 rounded-lg text-xs font-bold"
+    : "th-card th-muted border px-2.5 py-1 rounded-lg text-xs";
 
   if (currentTab === "Murid") {
     let html = `<div class="flex items-center gap-1.5 overflow-x-auto pb-1">
-      <span class="text-[11px] text-slate-400 font-semibold mr-1">Susun:</span>
+      <span class="text-[11px] th-muted font-semibold mr-1">Susun:</span>
       <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
       <button onclick="setFilterMode('kelas')" class="${pillClass(filterMode === 'kelas')}">Kelas</button>
       <button onclick="setFilterMode('jantina')" class="${pillClass(filterMode === 'jantina')}">Jantina</button>
@@ -199,7 +226,7 @@ function renderFilterBar() {
     bar.innerHTML = html;
   } else if (currentTab === "Guru") {
     let html = `<div class="flex items-center gap-1.5 overflow-x-auto pb-1">
-      <span class="text-[11px] text-slate-400 font-semibold mr-1">Susun:</span>
+      <span class="text-[11px] th-muted font-semibold mr-1">Susun:</span>
       <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
       <button onclick="setFilterMode('jawatan')" class="${pillClass(filterMode === 'jawatan')}">Jawatan</button>
     </div>`;
@@ -228,30 +255,30 @@ function renderDashboard() {
   const totalGuru = db.Guru.length;
 
   let html = `<div class="flex justify-between items-center">
-    <h2 class="font-bold text-slate-800 text-base">Ringkasan Data PPKI</h2>
-    <button onclick="switchTab('Tetapan')" class="text-xs text-blue-700 font-semibold">Ubah Paparan &#9881;</button>
+    <h2 class="font-bold th-text text-base">Ringkasan Data PPKI</h2>
+    <button onclick="switchTab('Tetapan')" class="text-xs th-accent-text font-semibold">Ubah Paparan &#9881;</button>
   </div>`;
 
   let topCards = "";
   if (dashSettings.showTotalMurid) {
-    topCards += `<div onclick="switchTab('Murid')" class="bg-gradient-to-br from-blue-600 to-blue-800 text-white p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
-      <p class="text-xs text-blue-100">Jumlah Murid</p>
+    topCards += `<div onclick="switchTab('Murid')" class="th-hero p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
+      <p class="text-xs text-white/80">Jumlah Murid</p>
       <p class="text-3xl font-extrabold mt-1">${totalMurid}</p>
-      <p class="text-[11px] text-blue-200 mt-1">Lihat senarai &rarr;</p>
+      <p class="text-[11px] text-white/80 mt-1">Lihat senarai &rarr;</p>
     </div>`;
   }
   if (dashSettings.showTotalKelas) {
-    topCards += `<div onclick="switchTab('Kelas')" class="bg-white border p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
-      <p class="text-xs text-slate-500">Jumlah Kelas</p>
-      <p class="text-3xl font-extrabold text-slate-800 mt-1">${totalKelas}</p>
-      <p class="text-[11px] text-blue-600 mt-1">Lihat kelas &rarr;</p>
+    topCards += `<div onclick="switchTab('Kelas')" class="th-card border p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
+      <p class="text-xs th-muted">Jumlah Kelas</p>
+      <p class="text-3xl font-extrabold th-text mt-1">${totalKelas}</p>
+      <p class="text-[11px] th-accent-text mt-1">Lihat kelas &rarr;</p>
     </div>`;
   }
   if (dashSettings.showTotalGuru) {
-    topCards += `<div onclick="switchTab('Guru')" class="bg-white border p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
-      <p class="text-xs text-slate-500">Guru & PPM</p>
-      <p class="text-3xl font-extrabold text-slate-800 mt-1">${totalGuru}</p>
-      <p class="text-[11px] text-blue-600 mt-1">Lihat staf &rarr;</p>
+    topCards += `<div onclick="switchTab('Guru')" class="th-card border p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
+      <p class="text-xs th-muted">Guru & PPM</p>
+      <p class="text-3xl font-extrabold th-text mt-1">${totalGuru}</p>
+      <p class="text-[11px] th-accent-text mt-1">Lihat staf &rarr;</p>
     </div>`;
   }
   if (topCards) {
@@ -264,13 +291,13 @@ function renderDashboard() {
     const pctL = totalMurid ? Math.round((lelaki / totalMurid) * 100) : 0;
     const pctP = totalMurid ? 100 - pctL : 0;
 
-    html += `<div class="bg-white border rounded-2xl p-4 shadow-sm">
-      <h3 class="font-bold text-sm text-slate-800 mb-3">Pecahan Jantina Murid</h3>
+    html += `<div class="th-card border rounded-2xl p-4 shadow-sm">
+      <h3 class="font-bold text-sm th-text mb-3">Pecahan Jantina Murid</h3>
       <div class="flex justify-between text-xs font-semibold mb-1.5">
-        <span class="text-blue-700">Lelaki: ${lelaki} (${pctL}%)</span>
-        <span class="text-pink-600">Perempuan: ${perempuan} (${pctP}%)</span>
+        <span class="text-blue-500">Lelaki: ${lelaki} (${pctL}%)</span>
+        <span class="text-pink-500">Perempuan: ${perempuan} (${pctP}%)</span>
       </div>
-      <div class="w-full h-3 bg-pink-200 rounded-full overflow-hidden flex">
+      <div class="w-full h-3 bg-pink-300/60 rounded-full overflow-hidden flex">
         <div class="bg-blue-600 h-full" style="width: ${pctL}%"></div>
       </div>
     </div>`;
@@ -285,14 +312,14 @@ function renderDashboard() {
     });
 
     const rows = Object.entries(classCounts).map(([kelas, count]) => `
-      <div class="flex justify-between items-center py-2 border-b last:border-b-0">
-        <span class="text-sm font-medium text-slate-700">Kelas ${kelas}</span>
-        <span class="bg-blue-50 text-blue-700 font-bold text-xs px-2.5 py-1 rounded-full">${count} murid</span>
+      <div class="flex justify-between items-center py-2 border-b th-border last:border-b-0">
+        <span class="text-sm font-medium th-text">Kelas ${kelas}</span>
+        <span class="th-accent-soft font-bold text-xs px-2.5 py-1 rounded-full">${count} murid</span>
       </div>
-    `).join("") || `<p class="text-xs text-slate-400">Tiada data kelas.</p>`;
+    `).join("") || `<p class="text-xs th-muted">Tiada data kelas.</p>`;
 
-    html += `<div class="bg-white border rounded-2xl p-4 shadow-sm">
-      <h3 class="font-bold text-sm text-slate-800 mb-2">Bilangan Murid Mengikut Kelas</h3>
+    html += `<div class="th-card border rounded-2xl p-4 shadow-sm">
+      <h3 class="font-bold text-sm th-text mb-2">Bilangan Murid Mengikut Kelas</h3>
       <div>${rows}</div>
     </div>`;
   }
@@ -305,33 +332,33 @@ function renderDashboard() {
     });
 
     const badges = Object.entries(roleCounts).map(([role, count]) => `
-      <div class="bg-slate-50 border rounded-xl p-3 text-center">
-        <p class="text-lg font-extrabold text-slate-800">${count}</p>
-        <p class="text-xs text-slate-500 font-medium">${role}</p>
+      <div class="th-card-sub border rounded-xl p-3 text-center">
+        <p class="text-lg font-extrabold th-text">${count}</p>
+        <p class="text-xs th-muted font-medium">${role}</p>
       </div>
-    `).join("") || `<p class="text-xs text-slate-400">Tiada data guru.</p>`;
+    `).join("") || `<p class="text-xs th-muted">Tiada data guru.</p>`;
 
-    html += `<div class="bg-white border rounded-2xl p-4 shadow-sm">
-      <h3 class="font-bold text-sm text-slate-800 mb-3">Kakitangan Mengikut Jawatan</h3>
+    html += `<div class="th-card border rounded-2xl p-4 shadow-sm">
+      <h3 class="font-bold text-sm th-text mb-3">Kakitangan Mengikut Jawatan</h3>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${badges}</div>
     </div>`;
   }
 
   if (dashSettings.showQuickActions && currentUser && currentUser.canEdit) {
-    html += `<div class="bg-white border rounded-2xl p-4 shadow-sm">
-      <h3 class="font-bold text-sm text-slate-800 mb-3">Pintasan Pantas</h3>
+    html += `<div class="th-card border rounded-2xl p-4 shadow-sm">
+      <h3 class="font-bold text-sm th-text mb-3">Pintasan Pantas</h3>
       <div class="grid grid-cols-3 gap-2">
-        <button onclick="quickAdd('Murid')" class="bg-emerald-50 text-emerald-700 border border-emerald-200 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Murid Baru</button>
-        <button onclick="quickAdd('Kelas')" class="bg-blue-50 text-blue-700 border border-blue-200 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Kelas Baru</button>
-        <button onclick="quickAdd('Guru')" class="bg-purple-50 text-purple-700 border border-purple-200 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Cikgu Baru</button>
+        <button onclick="quickAdd('Murid')" class="bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Murid Baru</button>
+        <button onclick="quickAdd('Kelas')" class="bg-blue-500/10 text-blue-600 border border-blue-500/30 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Kelas Baru</button>
+        <button onclick="quickAdd('Guru')" class="bg-purple-500/10 text-purple-600 border border-purple-500/30 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Cikgu Baru</button>
       </div>
     </div>`;
   }
 
   if (!Object.values(dashSettings).some(Boolean)) {
-    html += `<div class="bg-white border rounded-2xl p-8 text-center">
-      <p class="text-sm text-slate-500 mb-3">Semua paparan Dashboard telah dimatikan.</p>
-      <button onclick="switchTab('Tetapan')" class="bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-xl">Buka Tetapan</button>
+    html += `<div class="th-card border rounded-2xl p-8 text-center">
+      <p class="text-sm th-muted mb-3">Semua paparan Dashboard telah dimatikan.</p>
+      <button onclick="switchTab('Tetapan')" class="th-accent-bg text-xs font-semibold px-4 py-2 rounded-xl">Buka Tetapan</button>
     </div>`;
   }
 
@@ -345,38 +372,56 @@ function quickAdd(targetTab) {
 
 function renderSettings() {
   const container = document.getElementById("view-Tetapan");
+
+  const themeCardsHtml = themes.map(t => {
+    const active = currentTheme === t.id;
+    return `<button onclick="applyTheme('${t.id}')" class="flex items-center gap-3 p-3 rounded-xl border text-left transition ${active ? 'th-accent-soft border-current ring-1 ring-current' : 'th-card-sub th-border'}">
+      <span class="w-6 h-6 rounded-full ${t.swatch} shrink-0 border border-white/40 shadow-sm"></span>
+      <div class="min-w-0">
+        <p class="text-xs font-bold truncate">${t.name}</p>
+        <p class="text-[10px] opacity-75 truncate">${t.desc}</p>
+      </div>
+    </button>`;
+  }).join("");
+
   const togglesHtml = settingLabels.map(item => {
     const isOn = dashSettings[item.key];
-    return `<div class="flex items-center justify-between py-3 border-b last:border-b-0 gap-3">
+    return `<div class="flex items-center justify-between py-3 border-b th-border last:border-b-0 gap-3">
       <div>
-        <p class="text-sm font-semibold text-slate-800">${item.title}</p>
-        <p class="text-xs text-slate-500">${item.desc}</p>
+        <p class="text-sm font-semibold th-text">${item.title}</p>
+        <p class="text-xs th-muted">${item.desc}</p>
       </div>
       <label class="relative inline-flex items-center cursor-pointer shrink-0">
         <input type="checkbox" class="sr-only peer" ${isOn ? "checked" : ""} onchange="toggleSetting('${item.key}', this.checked)">
-        <div class="w-11 h-6 bg-slate-300 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+        <div class="w-11 h-6 bg-slate-400/50 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
       </label>
     </div>`;
   }).join("");
 
   container.innerHTML = `
-    <div class="bg-white border rounded-2xl p-4 shadow-sm">
+    <div class="th-card border rounded-2xl p-4 shadow-sm">
+      <h2 class="font-bold text-base th-text">Tema Aplikasi</h2>
+      <p class="text-xs th-muted mb-3">Pilih warna tema mengikut keselesaan mata</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${themeCardsHtml}</div>
+    </div>
+
+    <div class="th-card border rounded-2xl p-4 shadow-sm">
       <div class="flex justify-between items-center mb-2">
         <div>
-          <h2 class="font-bold text-base text-slate-800">Tetapan Paparan Dashboard</h2>
-          <p class="text-xs text-slate-500">Pilih maklumat yang ingin dipaparkan pada halaman utama</p>
+          <h2 class="font-bold text-base th-text">Tetapan Paparan Dashboard</h2>
+          <p class="text-xs th-muted">Pilih maklumat yang ingin dipaparkan pada halaman utama</p>
         </div>
-        <button onclick="resetSettings()" class="text-xs text-blue-600 font-semibold">Set Semula</button>
+        <button onclick="resetSettings()" class="text-xs th-accent-text font-semibold">Set Semula</button>
       </div>
       <div class="mt-3">${togglesHtml}</div>
     </div>
 
-    <div class="bg-white border rounded-2xl p-4 shadow-sm flex justify-between items-center">
+    <div class="th-card border rounded-2xl p-4 shadow-sm flex justify-between items-center">
       <div>
-        <p class="text-sm font-semibold text-slate-800">Log Keluar Akaun</p>
-        <p class="text-xs text-slate-500">${userEmail}</p>
+        <p class="text-sm font-semibold th-text">Log Keluar Akaun</p>
+        <p class="text-xs th-muted">${userEmail}</p>
       </div>
-      <button onclick="logout()" class="bg-red-50 text-red-600 border border-red-200 px-3 py-2 rounded-xl text-xs font-semibold">Log Keluar</button>
+      <button onclick="logout()" class="bg-red-500/10 text-red-500 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold">Log Keluar</button>
     </div>
   `;
 }
@@ -428,43 +473,43 @@ function renderList() {
 
   container.innerHTML = items.map((item, idx) => {
     const clickAttr = canEdit ? `onclick="openModal(${idx})"` : "";
-    const cursorClass = canEdit ? "active:bg-blue-50 cursor-pointer" : "";
+    const cursorClass = canEdit ? "active:opacity-80 cursor-pointer" : "";
 
     if (currentTab === "Murid") {
-      return `<div ${clickAttr} class="bg-white p-4 rounded-xl shadow-sm border ${cursorClass}">
+      return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass}">
         <div class="flex justify-between items-start">
           <div>
-            <span class="text-xs font-mono text-slate-400">${item["MuridID"] || ""}</span>
-            <h3 class="font-bold text-slate-900">${item["Nama"] || "-"}</h3>
+            <span class="text-xs font-mono th-muted">${item["MuridID"] || ""}</span>
+            <h3 class="font-bold th-text">${item["Nama"] || "-"}</h3>
           </div>
-          <span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2 py-0.5 rounded">${item["KelasID"] || "-"}</span>
+          <span class="th-accent-soft text-xs font-semibold px-2 py-0.5 rounded">${item["KelasID"] || "-"}</span>
         </div>
-        <p class="text-xs text-slate-500 mt-1">IC: ${item["No Kad Pengenalan"] || "-"} &bull; ${item["Jantina"] || "-"}</p>
-        <p class="text-xs text-slate-600 mt-1">Tel: ${item["No Telefon"] || "-"}</p>
+        <p class="text-xs th-muted mt-1">IC: ${item["No Kad Pengenalan"] || "-"} &bull; ${item["Jantina"] || "-"}</p>
+        <p class="text-xs th-muted mt-1">Tel: ${item["No Telefon"] || "-"}</p>
       </div>`;
     }
     if (currentTab === "Kelas") {
-      return `<div ${clickAttr} class="bg-white p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center">
+      return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center">
         <div>
-          <span class="text-xs font-mono text-slate-400">${item["KelasID"] || ""}</span>
-          <h3 class="font-bold text-slate-900">Kelas ${item["Nama Kelas"] || "-"}</h3>
-          <p class="text-xs text-slate-500">Guru Kelas: ${item["Guru Kelas"] || "-"}</p>
+          <span class="text-xs font-mono th-muted">${item["KelasID"] || ""}</span>
+          <h3 class="font-bold th-text">Kelas ${item["Nama Kelas"] || "-"}</h3>
+          <p class="text-xs th-muted">Guru Kelas: ${item["Guru Kelas"] || "-"}</p>
         </div>
-        ${canEdit ? `<span class="text-xs text-blue-600 font-semibold">Edit</span>` : ""}
+        ${canEdit ? `<span class="text-xs th-accent-text font-semibold">Edit</span>` : ""}
       </div>`;
     }
     const accessBadge = (currentUser && currentUser.isAdmin && item["Akses"])
-      ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-600"}">${item["Akses"]}</span>`
+      ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-500/15 text-emerald-500" : "bg-red-500/15 text-red-500"}">${item["Akses"]}</span>`
       : "";
-    return `<div ${clickAttr} class="bg-white p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center">
+    return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center">
       <div>
-        <span class="text-xs font-mono text-slate-400">${item["GuruID"] || ""}</span>${accessBadge}
-        <h3 class="font-bold text-slate-900">${item["Nama"] || "-"}</h3>
-        <p class="text-xs text-slate-500">${item["Jawatan"] || "-"} &bull; ${item["No Telefon"] || "Tiada No. Tel"}</p>
+        <span class="text-xs font-mono th-muted">${item["GuruID"] || ""}</span>${accessBadge}
+        <h3 class="font-bold th-text">${item["Nama"] || "-"}</h3>
+        <p class="text-xs th-muted">${item["Jawatan"] || "-"} &bull; ${item["No Telefon"] || "Tiada No. Tel"}</p>
       </div>
-      ${canEdit ? `<span class="text-xs text-blue-600 font-semibold">Edit</span>` : ""}
+      ${canEdit ? `<span class="text-xs th-accent-text font-semibold">Edit</span>` : ""}
     </div>`;
-  }).join("") || `<p class="text-center text-sm text-slate-400 py-6">Tiada rekod dijumpai.</p>`;
+  }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
 }
 
 function openModal(idx = null) {
@@ -485,16 +530,16 @@ function openModal(idx = null) {
     const val = item ? String(item[f] || "").replace(/"/g, "&quot;") : "";
     if (f === "Akses") {
       return `<div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">Akses Login</label>
-        <select name="Akses" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+        <label class="block text-xs font-semibold th-muted mb-1">Akses Login</label>
+        <select name="Akses" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
           <option value="Allowed" ${val === "Allowed" ? "selected" : ""}>Allowed</option>
           <option value="Blocked" ${val !== "Allowed" ? "selected" : ""}>Blocked</option>
         </select>
       </div>`;
     }
     return `<div>
-      <label class="block text-xs font-semibold text-slate-600 mb-1">${f}</label>
-      <input name="${f}" value="${val}" ${isReadOnly ? "readonly class='w-full border bg-slate-100 text-slate-500 rounded-lg px-3 py-2 text-sm'" : "class='w-full border rounded-lg px-3 py-2 text-sm'"}>
+      <label class="block text-xs font-semibold th-muted mb-1">${f}</label>
+      <input name="${f}" value="${val}" ${isReadOnly ? "readonly class='w-full border th-input-readonly rounded-lg px-3 py-2 text-sm'" : "class='w-full border th-input rounded-lg px-3 py-2 text-sm'"}>
     </div>`;
   }).join("");
   document.getElementById("editModal").classList.remove("hidden");
