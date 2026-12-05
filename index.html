@@ -27,15 +27,18 @@
         <h1 class="font-bold text-lg">PPKI SMK Bahang</h1>
         <p class="text-xs text-blue-200">Sistem Maklumat Murid, Kelas & Guru</p>
       </div>
-      <button onclick="loadData()" id="syncBtn" class="bg-blue-700 hover:bg-blue-600 active:scale-95 transition px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5">
-        <span>&#8635;</span> <span>Segerak</span>
-      </button>
+      <div class="text-right">
+        <button onclick="loadData()" id="syncBtn" class="bg-blue-700 hover:bg-blue-600 active:scale-95 transition px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5">
+          <span>&#8635;</span> <span>Sync</span>
+        </button>
+        <p id="lastSyncText" class="text-[10px] text-blue-200 mt-1">Last sync: -</p>
+      </div>
     </div>
   </header>
 
   <main class="max-w-2xl mx-auto p-4">
     <div class="flex gap-2 mb-4">
-      <input id="searchBox" oninput="renderList()" type="text" placeholder="Cari nama, No. IC, kelas..."
+      <input id="searchBox" oninput="renderList()" type="text" placeholder="Cari nama murid, No. IC, kelas..."
         class="flex-1 bg-white border rounded-xl px-3 py-2 text-sm shadow-sm">
       <button onclick="openModal()" id="addBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm whitespace-nowrap">+ Tambah Murid</button>
     </div>
