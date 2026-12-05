@@ -71,12 +71,13 @@ let currentTab = "Murid";
 let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
 
+// Nama lajur dipadankan tepat dengan Google Sheet terkini
 const schemas = {
-  Murid: ["MuridID", "NoIC", "Jantina", "TarikhLahir", "KelasID", "NamaBapa", "NamaIbu", "NoTelefon", "Alamat"],
-  Kelas: ["KelasID", "GuruKelas"],
-  Guru: ["GuruID", "Jawatan", "EmailGuru", "No phone"]
+  Murid: ["MuridID", "Nama", "No Kad Pengenalan", "Jantina", "TarikhLahir", "KelasID", "Nama Bapa", "Nama Ibu", "No Telefon", "Alamat"],
+  Kelas: ["KelasID", "Nama Kelas", "Guru Kelas"],
+  Guru: ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon"]
 };
-const keyFields = { Murid: "NoIC", Kelas: "KelasID", Guru: "GuruID" };
+const keyFields = { Murid: "MuridID", Kelas: "KelasID", Guru: "GuruID" };
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 if (userPin) {
@@ -100,23 +101,7 @@ async function login() {
 async function loadData() {
   document.getElementById("loading").classList.remove("hidden");
   try {
-    const res = await fetch(`${API_URL}?pin=${encodeURIComponent(userPin)}`);
-    const data = await res.json();
-    document.getElementById("loading").classList.add("hidden");
-    if (data.status !== "success") return false;
-    db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru };
-    renderList();
-    return true;
-  } catch (e) {
-    document.getElementById("loading").classList.add("hidden");
-    return false;
-  }
-}
-
-function switchTab(tab) {
-  currentTab = tab;
-  document.querySelectorAll(".tab-btn").forEach(b => b.className = "tab-btn text-slate-500 text-sm py-1 px-4");
-  document.getElementById(`tab-${tab}`).className = "tab-btn text-blue-700 font-bold text-sm py-1 px-4";
+    const res = await fetch(`${API_URL}?pin=${encodeURIComponent(userPin)}`); const data = await res.json(); document.getElementById("loading").classList.add("hidden"); if (data.status !== "success") return false; db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru }; renderList(); return true; } catch (e) { document.getElementById("loading").classList.add("hidden"); return false; } }  function switchTab(tab) { currentTab = tab; document.querySelectorAll(".tab-btn").forEach(b => b.className = "tab-btn text-slate-500 text-sm py-1 px-4"); document.getElementById(`tab-${tab}`).className = "tab-btn text-blue-700 font-bold text-sm py-1 px-4";
   renderList();
 }
 
@@ -127,78 +112,23 @@ function renderList() {
 
   container.innerHTML = items.map((item, idx) => {
     if (currentTab === "Murid") {
-      return `<div onclick='openModal(${JSON.stringify(item)})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer">
+      return `<div onclick='openModal(${idx})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer">
         <div class="flex justify-between items-start">
-          <h3 class="font-bold text-slate-900">${item.MuridID || "-"}</h3>
-          <span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2 py-0.5 rounded">${item.KelasID || "-"}</span>
+          <div>
+            <span class="text-xs font-mono text-slate-400">${item["MuridID"] || ""}</span>
+            <h3 class="font-bold text-slate-900">${item["Nama"] || "-"}</h3>
+          </div>
+          <span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2 py-0.5 rounded">${item["KelasID"] || "-"}</span>
         </div>
-        <p class="text-xs text-slate-500 mt-1">IC: ${item.NoIC} • ${item.Jantina}</p>
-        <p class="text-xs text-slate-600 mt-1">Tel: ${item.NoTelefon || "-"}</p>
+        <p class="text-xs text-slate-500 mt-1">IC: ${item["No Kad Pengenalan"] \vert{}\vert{} "-"} • ${item["Jantina"] || "-"}</p>
+        <p class="text-xs text-slate-600 mt-1">Tel: ${item["No Telefon"] || "-"}</p>
       </div>`;
     }
     if (currentTab === "Kelas") {
-      return `<div onclick='openModal(${JSON.stringify(item)})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer flex justify-between items-center">
+      return `<div onclick='openModal(${idx})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer flex justify-between items-center">
         <div>
-          <h3 class="font-bold text-slate-900">Kelas ${item.KelasID}</h3>
-          <p class="text-xs text-slate-500">Guru Kelas: ${item.GuruKelas || "-"}</p>
+          <span class="text-xs font-mono text-slate-400">${item["KelasID"] || ""}</span>
+          <h3 class="font-bold text-slate-900">Kelas ${item["Nama Kelas"] || "-"}</h3>
+          <p class="text-xs text-slate-500">Guru Kelas: ${item["Guru Kelas"] || "-"}</p>
         </div>
-        <span class="text-xs text-blue-600 font-semibold">Edit</span>
-      </div>`;
-    }
-    return `<div onclick='openModal(${JSON.stringify(item)})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer flex justify-between items-center">
-      <div>
-        <h3 class="font-bold text-slate-900 capitalize">${item.GuruID}</h3>
-        <p class="text-xs text-slate-500 uppercase">${item.Jawatan || "-"} • ${item["No phone"] || "Tiada No. Tel"}</p>
-      </div>
-      <span class="text-xs text-blue-600 font-semibold">Edit</span>
-    </div>`;
-  }).join("") || `<p class="text-center text-sm text-slate-400 py-6">Tiada rekod dijumpai.</p>`;
-}
-
-function openModal(item = null) {
-  editState = item;
-  document.getElementById("modalTitle").innerText = item ? `Edit ${currentTab}` : `Tambah ${currentTab}`;
-  const fields = schemas[currentTab];
-  document.getElementById("recordForm").innerHTML = fields.map(f => `
-    <div>
-      <label class="block text-xs font-semibold text-slate-600 mb-1">${f}</label>
-      <input name="${f}" value="${item ? (item[f] || "") : ""}" ${item && f === keyFields[currentTab] ? "readonly class='w-full border bg-slate-100 rounded-lg px-3 py-2 text-sm'" : "class='w-full border rounded-lg px-3 py-2 text-sm'"}>
-    </div>
-  `).join("");
-  document.getElementById("editModal").classList.remove("hidden");
-  document.getElementById("editModal").classList.add("flex");
-}
-
-function closeModal() {
-  document.getElementById("editModal").classList.add("hidden");
-  document.getElementById("editModal").classList.remove("flex");
-}
-
-async function saveRecord(e) {
-  e.preventDefault();
-  const btn = document.getElementById("saveBtn");
-  btn.innerText = "Menyimpan...";
-  btn.disabled = true;
-
-  const formData = new FormData(e.target);
-  let record = {};
-  formData.forEach((v, k) => record[k] = v);
-
-  const payload = {
-    pin: userPin,
-    sheet: currentTab,
-    action: editState ? "edit" : "add",
-    keyField: keyFields[currentTab],
-    keyValue: editState ? editState[keyFields[currentTab]] : "",
-    record
-  };
-
-  await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
-  btn.innerText = "Simpan";
-  btn.disabled = false;
-  closeModal();
-  loadData();
-}
-</script>
-</body>
-</html>
+        <span class="
