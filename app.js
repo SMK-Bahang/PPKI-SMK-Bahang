@@ -3,6 +3,7 @@ let userPin = localStorage.getItem("ppki_pin") || "";
 let currentTab = "Murid";
 let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
+let lastSyncTime = null;
 
 const schemas = {
   Murid: ["MuridID", "Nama", "No Kad Pengenalan", "Jantina", "TarikhLahir", "KelasID", "Nama Bapa", "Nama Ibu", "No Telefon", "Alamat"],
@@ -21,6 +22,17 @@ if (userPin) {
   document.getElementById("pinInput").value = userPin;
   login();
 }
+
+// Kemas kini teks 'Last sync' setiap saat
+setInterval(() => {
+  if (!lastSyncTime) return;
+  const diffSec = Math.floor((Date.now() - lastSyncTime) / 1000);
+  const el = document.getElementById("lastSyncText");
+  if (!el) return;
+  if (diffSec < 5) el.innerText = "Last sync: Just now";
+  else if (diffSec < 60) el.innerText = `Last sync: ${diffSec}s ago`;
+  else el.innerText = `Last sync: ${Math.floor(diffSec / 60)}m ago`;
+}, 1000);
 
 async function login() {
   const pin = document.getElementById("pinInput").value.trim();
@@ -47,21 +59,24 @@ async function login() {
 
 async function loadData() {
   const syncBtn = document.getElementById("syncBtn");
-  if (syncBtn) syncBtn.innerHTML = `<span class="animate-spin inline-block">&#8635;</span> <span>Menyegerak...</span>`;
+  if (syncBtn) syncBtn.innerHTML = `<span class="animate-spin inline-block">&#8635;</span> <span>Syncing...</span>`;
   document.getElementById("loading").classList.remove("hidden");
 
   try {
     const res = await fetch(`${API_URL}?pin=${encodeURIComponent(userPin)}`);
     const data = await res.json();
     document.getElementById("loading").classList.add("hidden");
-    if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Segerak</span>`;
+    if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Sync</span>`;
     if (data.status !== "success") return false;
     db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru };
+    lastSyncTime = Date.now();
+    const el = document.getElementById("lastSyncText");
+    if (el) el.innerText = "Last sync: Just now";
     renderList();
     return true;
   } catch (e) {
     document.getElementById("loading").classList.add("hidden");
-    if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Segerak</span>`;
+    if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Sync</span>`;
     return false;
   }
 }
