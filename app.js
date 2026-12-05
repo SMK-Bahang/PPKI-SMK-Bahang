@@ -1,11 +1,11 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbynIaHXgyREjQqhxNisE-EiNIduc2jR6kQthY_E7lbyWHaOFpN1mKJYQizbr9mKQ4Le/exec";
-let userPin = localStorage.getItem("ppki_pin") || "";
+let userEmail = localStorage.getItem("ppki_email") || "";
+let currentUser = null;
 let currentTab = "Dashboard";
 let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
 let lastSyncTime = null;
 
-// Tetapan lalai widget Dashboard (boleh diubah di tab Tetapan)
 const defaultSettings = {
   showTotalMurid: true,
   showTotalKelas: true,
@@ -24,15 +24,10 @@ const settingLabels = [
   { key: "showTotalGuru", title: "Jumlah Guru & PPM", desc: "Paparkan kad bilangan guru dan PPM" },
   { key: "showJantina", title: "Pecahan Jantina Murid", desc: "Statistik murid Lelaki vs Perempuan" },
   { key: "showMuridPerKelas", title: "Pecahan Murid Mengikut Kelas", desc: "Senarai bilangan murid bagi setiap kelas" },
-  { key: "showGuruJawatan", title: "Pecahan Kakitangan Mengikut Jawatan", desc: "Statistik PKPK, Guru, PPM & Admin" },
+  { key: "showGuruJawatan", title: "Pecahan Kakitangan Mengikut Jawatan", desc: "Statistik mengikut peranan staf" },
   { key: "showQuickActions", title: "Pintasan Pantas (Quick Actions)", desc: "Butang terus tambah Murid, Kelas & Cikgu" }
 ];
 
-const schemas = {
-  Murid: ["MuridID", "Nama", "No Kad Pengenalan", "Jantina", "TarikhLahir", "KelasID", "Nama Bapa", "Nama Ibu", "No Telefon", "Alamat"],
-  Kelas: ["KelasID", "Nama Kelas", "Guru Kelas"],
-  Guru: ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon"]
-};
 const keyFields = { Murid: "MuridID", Kelas: "KelasID", Guru: "GuruID" };
 const searchPlaceholders = {
   Murid: "Cari nama murid, No. IC, kelas...",
@@ -40,9 +35,19 @@ const searchPlaceholders = {
   Guru: "Cari nama guru, jawatan, no. telefon..."
 };
 
+function getSchemas() {
+  return {
+    Murid: ["MuridID", "Nama", "No Kad Pengenalan", "Jantina", "TarikhLahir", "KelasID", "Nama Bapa", "Nama Ibu", "No Telefon", "Alamat"],
+    Kelas: ["KelasID", "Nama Kelas", "Guru Kelas"],
+    Guru: currentUser && currentUser.isAdmin
+      ? ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon", "Akses"]
+      : ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon"]
+  };
+}
+
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-if (userPin) {
-  document.getElementById("pinInput").value = userPin;
+if (userEmail) {
+  document.getElementById("emailInput").value = userEmail;
   login();
 }
 
@@ -57,25 +62,27 @@ setInterval(() => {
 }, 1000);
 
 async function login() {
-  const pin = document.getElementById("pinInput").value.trim();
+  const email = document.getElementById("emailInput").value.trim().toLowerCase();
   const btn = document.getElementById("loginBtn");
   const err = document.getElementById("loginErr");
-  if (!pin) return;
+  if (!email) return;
 
   btn.innerText = "Menyemak...";
   btn.disabled = true;
   err.classList.add("hidden");
-  userPin = pin;
+  userEmail = email;
 
   const ok = await loadData();
   btn.innerText = "Masuk";
   btn.disabled = false;
 
   if (ok) {
-    localStorage.setItem("ppki_pin", pin);
+    localStorage.setItem("ppki_email", email);
     document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.role})`;
     switchTab("Dashboard");
   } else {
+    localStorage.removeItem("ppki_email");
     err.classList.remove("hidden");
   }
 }
@@ -86,11 +93,12 @@ async function loadData() {
   document.getElementById("loading").classList.remove("hidden");
 
   try {
-    const res = await fetch(`${API_URL}?pin=${encodeURIComponent(userPin)}`);
+    const res = await fetch(`${API_URL}?email=${encodeURIComponent(userEmail)}`);
     const data = await res.json();
     document.getElementById("loading").classList.add("hidden");
     if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Sync</span>`;
     if (data.status !== "success") return false;
+    currentUser = data.user;
     db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru };
     lastSyncTime = Date.now();
     const el = document.getElementById("lastSyncText");
@@ -123,8 +131,11 @@ function switchTab(tab) {
     renderSettings();
   } else {
     document.getElementById("view-List").classList.remove("hidden");
+    const addBtn = document.getElementById("addBtn");
     const addLabels = { Murid: "+ Murid Baru", Kelas: "+ Kelas Baru", Guru: "+ Cikgu Baru" };
-    document.getElementById("addBtn").innerText = addLabels[tab];
+    addBtn.innerText = addLabels[tab];
+    if (currentUser && currentUser.canEdit) addBtn.classList.remove("hidden");
+    else addBtn.classList.add("hidden");
     document.getElementById("searchBox").placeholder = searchPlaceholders[tab];
     renderList();
   }
@@ -147,7 +158,6 @@ function renderDashboard() {
     <button onclick="switchTab('Tetapan')" class="text-xs text-blue-700 font-semibold">Ubah Paparan &#9881;</button>
   </div>`;
 
-  // Kad Statistik Utama (Grid)
   let topCards = "";
   if (dashSettings.showTotalMurid) {
     topCards += `<div onclick="switchTab('Murid')" class="bg-gradient-to-br from-blue-600 to-blue-800 text-white p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
@@ -174,7 +184,6 @@ function renderDashboard() {
     html += `<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">${topCards}</div>`;
   }
 
-  // Pecahan Jantina Murid
   if (dashSettings.showJantina) {
     const lelaki = db.Murid.filter(m => String(m["Jantina"] || "").toLowerCase().startsWith("l")).length;
     const perempuan = db.Murid.filter(m => String(m["Jantina"] || "").toLowerCase().startsWith("p")).length;
@@ -193,7 +202,6 @@ function renderDashboard() {
     </div>`;
   }
 
-  // Pecahan Murid Mengikut Kelas
   if (dashSettings.showMuridPerKelas) {
     const classCounts = {};
     db.Kelas.forEach(k => { if (k["Nama Kelas"]) classCounts[k["Nama Kelas"]] = 0; });
@@ -215,7 +223,6 @@ function renderDashboard() {
     </div>`;
   }
 
-  // Pecahan Kakitangan Mengikut Jawatan
   if (dashSettings.showGuruJawatan) {
     const roleCounts = {};
     db.Guru.forEach(g => {
@@ -236,8 +243,7 @@ function renderDashboard() {
     </div>`;
   }
 
-  // Pintasan Pantas
-  if (dashSettings.showQuickActions) {
+  if (dashSettings.showQuickActions && currentUser && currentUser.canEdit) {
     html += `<div class="bg-white border rounded-2xl p-4 shadow-sm">
       <h3 class="font-bold text-sm text-slate-800 mb-3">Pintasan Pantas</h3>
       <div class="grid grid-cols-3 gap-2">
@@ -248,7 +254,6 @@ function renderDashboard() {
     </div>`;
   }
 
-  // Jika semua widget dimatikan dalam Tetapan
   if (!Object.values(dashSettings).some(Boolean)) {
     html += `<div class="bg-white border rounded-2xl p-8 text-center">
       <p class="text-sm text-slate-500 mb-3">Semua paparan Dashboard telah dimatikan.</p>
@@ -294,8 +299,8 @@ function renderSettings() {
 
     <div class="bg-white border rounded-2xl p-4 shadow-sm flex justify-between items-center">
       <div>
-        <p class="text-sm font-semibold text-slate-800">Log Keluar / Tukar PIN</p>
-        <p class="text-xs text-slate-500">Kunci semula akses aplikasi di peranti ini</p>
+        <p class="text-sm font-semibold text-slate-800">Log Keluar Akaun</p>
+        <p class="text-xs text-slate-500">${userEmail}</p>
       </div>
       <button onclick="logout()" class="bg-red-50 text-red-600 border border-red-200 px-3 py-2 rounded-xl text-xs font-semibold">Log Keluar</button>
     </div>
@@ -314,18 +319,22 @@ function resetSettings() {
 }
 
 function logout() {
-  localStorage.removeItem("ppki_pin");
+  localStorage.removeItem("ppki_email");
   location.reload();
 }
 
 function renderList() {
   const q = document.getElementById("searchBox").value.toLowerCase();
   const container = document.getElementById("listContainer");
+  const canEdit = currentUser && currentUser.canEdit;
   const items = db[currentTab].filter(item => Object.values(item).some(v => String(v).toLowerCase().includes(q)));
 
   container.innerHTML = items.map((item, idx) => {
+    const clickAttr = canEdit ? `onclick="openModal(${idx})"` : "";
+    const cursorClass = canEdit ? "active:bg-blue-50 cursor-pointer" : "";
+
     if (currentTab === "Murid") {
-      return `<div onclick="openModal(${idx})" class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer">
+      return `<div ${clickAttr} class="bg-white p-4 rounded-xl shadow-sm border ${cursorClass}">
         <div class="flex justify-between items-start">
           <div>
             <span class="text-xs font-mono text-slate-400">${item["MuridID"] || ""}</span>
@@ -338,27 +347,31 @@ function renderList() {
       </div>`;
     }
     if (currentTab === "Kelas") {
-      return `<div onclick="openModal(${idx})" class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer flex justify-between items-center">
+      return `<div ${clickAttr} class="bg-white p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center">
         <div>
           <span class="text-xs font-mono text-slate-400">${item["KelasID"] || ""}</span>
           <h3 class="font-bold text-slate-900">Kelas ${item["Nama Kelas"] || "-"}</h3>
           <p class="text-xs text-slate-500">Guru Kelas: ${item["Guru Kelas"] || "-"}</p>
         </div>
-        <span class="text-xs text-blue-600 font-semibold">Edit</span>
+        ${canEdit ? `<span class="text-xs text-blue-600 font-semibold">Edit</span>` : ""}
       </div>`;
     }
-    return `<div onclick="openModal(${idx})" class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer flex justify-between items-center">
+    const accessBadge = (currentUser && currentUser.isAdmin && item["Akses"])
+      ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-600"}">${item["Akses"]}</span>`
+      : "";
+    return `<div ${clickAttr} class="bg-white p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center">
       <div>
-        <span class="text-xs font-mono text-slate-400">${item["GuruID"] || ""}</span>
+        <span class="text-xs font-mono text-slate-400">${item["GuruID"] || ""}</span>${accessBadge}
         <h3 class="font-bold text-slate-900">${item["Nama"] || "-"}</h3>
         <p class="text-xs text-slate-500">${item["Jawatan"] || "-"} &bull; ${item["No Telefon"] || "Tiada No. Tel"}</p>
       </div>
-      <span class="text-xs text-blue-600 font-semibold">Edit</span>
+      ${canEdit ? `<span class="text-xs text-blue-600 font-semibold">Edit</span>` : ""}
     </div>`;
   }).join("") || `<p class="text-center text-sm text-slate-400 py-6">Tiada rekod dijumpai.</p>`;
 }
 
 function openModal(idx = null) {
+  if (!currentUser || !currentUser.canEdit) return;
   const q = document.getElementById("searchBox").value.toLowerCase();
   const filtered = db[currentTab].filter(item => Object.values(item).some(v => String(v).toLowerCase().includes(q)));
   const item = idx !== null ? filtered[idx] : null;
@@ -371,10 +384,19 @@ function openModal(idx = null) {
   };
   document.getElementById("modalTitle").innerText = modalTitles[currentTab];
 
-  const fields = schemas[currentTab];
+  const fields = getSchemas()[currentTab];
   document.getElementById("recordForm").innerHTML = fields.map(f => {
     const isReadOnly = item && f === keyFields[currentTab];
     const val = item ? String(item[f] || "").replace(/"/g, "&quot;") : "";
+    if (f === "Akses") {
+      return `<div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Akses Login</label>
+        <select name="Akses" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="Allowed" ${val === "Allowed" ? "selected" : ""}>Allowed</option>
+          <option value="Blocked" ${val !== "Allowed" ? "selected" : ""}>Blocked</option>
+        </select>
+      </div>`;
+    }
     return `<div>
       <label class="block text-xs font-semibold text-slate-600 mb-1">${f}</label>
       <input name="${f}" value="${val}" ${isReadOnly ? "readonly class='w-full border bg-slate-100 text-slate-500 rounded-lg px-3 py-2 text-sm'" : "class='w-full border rounded-lg px-3 py-2 text-sm'"}>
@@ -400,7 +422,7 @@ async function saveRecord(e) {
   formData.forEach((v, k) => record[k] = v);
 
   const payload = {
-    pin: userPin,
+    email: userEmail,
     sheet: currentTab,
     action: editState ? "edit" : "add",
     keyField: keyFields[currentTab],
