@@ -6,6 +6,11 @@ let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
 let lastSyncTime = null;
 
+// Tetapan mode susunan/tapisan senarai
+let filterMode = "all"; // Murid: "all" | "kelas" | "jantina" ; Guru: "all" | "jawatan"
+let filterValue = "ALL";
+let currentDisplayedItems = [];
+
 const defaultSettings = {
   showTotalMurid: true,
   showTotalKelas: true,
@@ -114,6 +119,9 @@ async function loadData() {
 
 function switchTab(tab) {
   currentTab = tab;
+  filterMode = "all";
+  filterValue = "ALL";
+
   document.querySelectorAll(".tab-btn").forEach(b => {
     b.className = "tab-btn text-slate-500 text-xs py-1 px-2 flex flex-col items-center";
   });
@@ -138,6 +146,72 @@ function switchTab(tab) {
     else addBtn.classList.add("hidden");
     document.getElementById("searchBox").placeholder = searchPlaceholders[tab];
     renderList();
+  }
+}
+
+function setFilterMode(mode) {
+  filterMode = mode;
+  filterValue = "ALL";
+  renderList();
+}
+
+function setFilterValue(val) {
+  filterValue = val;
+  renderList();
+}
+
+function renderFilterBar() {
+  const bar = document.getElementById("filterBar");
+  if (currentTab === "Kelas") {
+    bar.innerHTML = "";
+    return;
+  }
+
+  const pillClass = (active) => active
+    ? "bg-blue-700 text-white px-3 py-1 rounded-full text-xs font-semibold shadow-sm"
+    : "bg-white text-slate-600 border px-3 py-1 rounded-full text-xs font-medium hover:bg-slate-50";
+
+  const subPillClass = (active) => active
+    ? "bg-blue-100 text-blue-800 border border-blue-300 px-2.5 py-1 rounded-lg text-xs font-bold"
+    : "bg-white text-slate-600 border px-2.5 py-1 rounded-lg text-xs";
+
+  if (currentTab === "Murid") {
+    let html = `<div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <span class="text-[11px] text-slate-400 font-semibold mr-1">Sort:</span>
+      <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">All</button>
+      <button onclick="setFilterMode('kelas')" class="${pillClass(filterMode === 'kelas')}">By Kelas</button>
+      <button onclick="setFilterMode('jantina')" class="${pillClass(filterMode === 'jantina')}">By Jantina</button>
+    </div>`;
+
+    if (filterMode === "kelas") {
+      const kelasSet = new Set(db.Kelas.map(k => k["Nama Kelas"]).filter(Boolean));
+      db.Murid.forEach(m => { if (m["KelasID"]) kelasSet.add(m["KelasID"]); });
+      const kelasList = ["ALL", ...Array.from(kelasSet)];
+      html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+        ${kelasList.map(k => `<button onclick="setFilterValue('${k}')" class="${subPillClass(filterValue === k)}">${k === "ALL" ? "Semua Kelas" : k}</button>`).join("")}
+      </div>`;
+    } else if (filterMode === "jantina") {
+      const jantinaList = ["ALL", "Lelaki", "Perempuan"];
+      html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+        ${jantinaList.map(j => `<button onclick="setFilterValue('${j}')" class="${subPillClass(filterValue === j)}">${j === "ALL" ? "Semua Jantina" : j}</button>`).join("")}
+      </div>`;
+    }
+    bar.innerHTML = html;
+  } else if (currentTab === "Guru") {
+    let html = `<div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <span class="text-[11px] text-slate-400 font-semibold mr-1">Sort:</span>
+      <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">All</button>
+      <button onclick="setFilterMode('jawatan')" class="${pillClass(filterMode === 'jawatan')}">By Jawatan</button>
+    </div>`;
+
+    if (filterMode === "jawatan") {
+      const jawatanSet = new Set(db.Guru.map(g => (g["Jawatan"] || "").trim()).filter(Boolean));
+      const jawatanList = ["ALL", ...Array.from(jawatanSet)];
+      html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+        ${jawatanList.map(j => `<button onclick="setFilterValue('${j}')" class="${subPillClass(filterValue === j)}">${j === "ALL" ? "Semua Jawatan" : j}</button>`).join("")}
+      </div>`;
+    }
+    bar.innerHTML = html;
   }
 }
 
@@ -324,10 +398,34 @@ function logout() {
 }
 
 function renderList() {
+  renderFilterBar();
   const q = document.getElementById("searchBox").value.toLowerCase();
   const container = document.getElementById("listContainer");
   const canEdit = currentUser && currentUser.canEdit;
-  const items = db[currentTab].filter(item => Object.values(item).some(v => String(v).toLowerCase().includes(q)));
+
+  let items = db[currentTab].filter(item => Object.values(item).some(v => String(v).toLowerCase().includes(q)));
+
+  // Penapisan & susunan mengikut pilihan Sort
+  if (currentTab === "Murid") {
+    if (filterMode === "kelas") {
+      if (filterValue !== "ALL") {
+        items = items.filter(m => String(m["KelasID"] || "").toLowerCase() === filterValue.toLowerCase());
+      }
+      items.sort((a, b) => String(a["KelasID"] || "").localeCompare(String(b["KelasID"] || "")) || String(a["Nama"] || "").localeCompare(String(b["Nama"] || "")));
+    } else if (filterMode === "jantina") {
+      if (filterValue !== "ALL") {
+        items = items.filter(m => String(m["Jantina"] || "").toLowerCase() === filterValue.toLowerCase());
+      }
+      items.sort((a, b) => String(a["Jantina"] || "").localeCompare(String(b["Jantina"] || "")) || String(a["Nama"] || "").localeCompare(String(b["Nama"] || "")));
+    }
+  } else if (currentTab === "Guru" && filterMode === "jawatan") {
+    if (filterValue !== "ALL") {
+      items = items.filter(g => String(g["Jawatan"] || "").trim().toLowerCase() === filterValue.toLowerCase());
+    }
+    items.sort((a, b) => String(a["Jawatan"] || "").localeCompare(String(b["Jawatan"] || "")) || String(a["Nama"] || "").localeCompare(String(b["Nama"] || "")));
+  }
+
+  currentDisplayedItems = items;
 
   container.innerHTML = items.map((item, idx) => {
     const clickAttr = canEdit ? `onclick="openModal(${idx})"` : "";
@@ -372,9 +470,7 @@ function renderList() {
 
 function openModal(idx = null) {
   if (!currentUser || !currentUser.canEdit) return;
-  const q = document.getElementById("searchBox").value.toLowerCase();
-  const filtered = db[currentTab].filter(item => Object.values(item).some(v => String(v).toLowerCase().includes(q)));
-  const item = idx !== null ? filtered[idx] : null;
+  const item = idx !== null ? currentDisplayedItems[idx] : null;
   editState = item;
 
   const modalTitles = {
