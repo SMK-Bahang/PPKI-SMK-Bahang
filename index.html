@@ -27,7 +27,9 @@
         <h1 class="font-bold text-lg">PPKI SMK Bahang</h1>
         <p class="text-xs text-blue-200">Sistem Maklumat Murid, Kelas & Guru</p>
       </div>
-      <button onclick="loadData()" class="bg-blue-700 px-3 py-1.5 rounded-lg text-xs">Muat Semula</button>
+      <button onclick="loadData()" id="syncBtn" class="bg-blue-700 hover:bg-blue-600 active:scale-95 transition px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5">
+        <span>&#8635;</span> <span>Segerak</span>
+      </button>
     </div>
   </header>
 
@@ -35,7 +37,7 @@
     <div class="flex gap-2 mb-4">
       <input id="searchBox" oninput="renderList()" type="text" placeholder="Cari nama, No. IC, kelas..."
         class="flex-1 bg-white border rounded-xl px-3 py-2 text-sm shadow-sm">
-      <button onclick="openModal()" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm">+ Tambah</button>
+      <button onclick="openModal()" id="addBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm whitespace-nowrap">+ Tambah Murid</button>
     </div>
     <div id="loading" class="text-center py-10 text-slate-500 text-sm hidden">Memuatkan data...</div>
     <div id="listContainer" class="space-y-3"></div>
