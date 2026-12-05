@@ -7,6 +7,40 @@ let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
 let lastSyncTime = null;
 
+// Simpan status kad mana yang sedang dibuka masking-nya (mengikut ID rekod)
+let revealedIds = new Set();
+
+// Fungsi Masking Data Sensitif
+function maskIC(val) {
+  const s = String(val || "").trim();
+  if (!s || s === "-") return "-";
+  if (s.length <= 4) return "••••";
+  return s.slice(0, 6) + "-**-**" + s.slice(-2);
+}
+
+function maskPhone(val) {
+  const s = String(val || "").trim();
+  if (!s || s === "-" || s.toLowerCase().includes("tiada")) return s || "Tiada No. Tel";
+  const digits = s.replace(/\D/g, "");
+  if (digits.length < 6) return "••••" + digits.slice(-2);
+  return digits.slice(0, 3) + "-••••" + digits.slice(-4);
+}
+
+function maskEmail(val) {
+  const s = String(val || "").trim();
+  if (!s || !s.includes("@")) return s || "-";
+  const [user, domain] = s.split("@");
+  const visible = user.slice(0, 2);
+  return `${visible}***@${domain}`;
+}
+
+function toggleReveal(e, id) {
+  e.stopPropagation(); // Elak terbuka modal Edit apabila tekan ikon mata
+  if (revealedIds.has(id)) revealedIds.delete(id);
+  else revealedIds.add(id);
+  renderList();
+}
+
 // Pengurusan Tema
 const themes = [
   { id: "default", name: "Default (Biru)", desc: "Tema rasmi biru cerah", color: "#1e40af", swatch: "bg-blue-700" },
@@ -266,6 +300,7 @@ function switchTab(tab) {
   currentTab = tab;
   filterMode = "all";
   filterValue = "ALL";
+  revealedIds.clear(); // Tutup semula masking apabila tukar tab
 
   document.querySelectorAll(".tab-btn").forEach(b => {
     b.className = "tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center";
@@ -595,18 +630,31 @@ function renderList() {
     const cursorClass = canEdit ? "active:opacity-80 cursor-pointer" : "";
 
     if (currentTab === "Murid") {
+      const recId = item["MuridID"] || `M-${idx}`;
+      const isRevealed = revealedIds.has(recId);
+      const displayIC = isRevealed ? (item["No Kad Pengenalan"] || "-") : maskIC(item["No Kad Pengenalan"]);
+      const displayTel = isRevealed ? (item["No Telefon"] || "-") : maskPhone(item["No Telefon"]);
+
       return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass}">
-        <div class="flex justify-between items-start">
+        <div class="flex justify-between items-start gap-2">
           <div>
             <span class="text-xs font-mono th-muted">${item["MuridID"] || ""}</span>
             <h3 class="font-bold th-text">${item["Nama"] || "-"}</h3>
           </div>
-          <span class="th-accent-soft text-xs font-semibold px-2 py-0.5 rounded">${item["KelasID"] || "-"}</span>
+          <span class="th-accent-soft text-xs font-semibold px-2 py-0.5 rounded shrink-0">${item["KelasID"] || "-"}</span>
         </div>
-        <p class="text-xs th-muted mt-1">IC: ${item["No Kad Pengenalan"] || "-"} &bull; ${item["Jantina"] || "-"}</p>
-        <p class="text-xs th-muted mt-1">Tel: ${item["No Telefon"] || "-"}</p>
+        <div class="flex justify-between items-end mt-1.5 gap-2">
+          <div>
+            <p class="text-xs th-muted">IC: ${displayIC} &bull; ${item["Jantina"] || "-"}</p>
+            <p class="text-xs th-muted mt-0.5">Tel: ${displayTel}</p>
+          </div>
+          <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 active:scale-95 transition">
+            <span>${isRevealed ? "&#128584; Sembunyi" : "&#128065;&#65039; Lihat"}</span>
+          </button>
+        </div>
       </div>`;
     }
+
     if (currentTab === "Kelas") {
       return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center">
         <div>
@@ -617,16 +665,31 @@ function renderList() {
         ${canEdit ? `<span class="text-xs th-accent-text font-semibold">Edit</span>` : ""}
       </div>`;
     }
+
+    const recId = item["GuruID"] || `G-${idx}`;
+    const isRevealed = revealedIds.has(recId);
+    const displayTel = isRevealed ? (item["No Telefon"] || "Tiada No. Tel") : maskPhone(item["No Telefon"]);
+    const displayEmail = item["Alamat Email"]
+      ? (isRevealed ? item["Alamat Email"] : maskEmail(item["Alamat Email"]))
+      : "";
+
     const accessBadge = (currentUser && currentUser.isAdmin && item["Akses"])
       ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-500/15 text-emerald-500" : "bg-red-500/15 text-red-500"}">${item["Akses"]}</span>`
       : "";
-    return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center">
-      <div>
+
+    return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center gap-2">
+      <div class="min-w-0">
         <span class="text-xs font-mono th-muted">${item["GuruID"] || ""}</span>${accessBadge}
-        <h3 class="font-bold th-text">${item["Nama"] || "-"}</h3>
-        <p class="text-xs th-muted">${item["Jawatan"] || "-"} &bull; ${item["No Telefon"] || "Tiada No. Tel"}</p>
+        <h3 class="font-bold th-text truncate">${item["Nama"] || "-"}</h3>
+        <p class="text-xs th-muted">${item["Jawatan"] || "-"} &bull; ${displayTel}</p>
+        ${displayEmail ? `<p class="text-[11px] th-muted truncate mt-0.5">${displayEmail}</p>` : ""}
       </div>
-      ${canEdit ? `<span class="text-xs th-accent-text font-semibold">Edit</span>` : ""}
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold active:scale-95 transition">
+          ${isRevealed ? "&#128584;" : "&#128065;&#65039;"}
+        </button>
+        ${canEdit ? `<span class="text-xs th-accent-text font-semibold">Edit</span>` : ""}
+      </div>
     </div>`;
   }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
 }
