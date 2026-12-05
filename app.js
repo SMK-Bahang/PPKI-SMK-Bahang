@@ -1,9 +1,32 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbynIaHXgyREjQqhxNisE-EiNIduc2jR6kQthY_E7lbyWHaOFpN1mKJYQizbr9mKQ4Le/exec";
 let userPin = localStorage.getItem("ppki_pin") || "";
-let currentTab = "Murid";
+let currentTab = "Dashboard";
 let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
 let lastSyncTime = null;
+
+// Tetapan lalai widget Dashboard (boleh diubah di tab Tetapan)
+const defaultSettings = {
+  showTotalMurid: true,
+  showTotalKelas: true,
+  showTotalGuru: true,
+  showJantina: true,
+  showMuridPerKelas: true,
+  showGuruJawatan: true,
+  showQuickActions: true
+};
+
+let dashSettings = Object.assign({}, defaultSettings, JSON.parse(localStorage.getItem("ppki_dash_settings") || "{}"));
+
+const settingLabels = [
+  { key: "showTotalMurid", title: "Jumlah Keseluruhan Murid", desc: "Paparkan kad jumlah murid berdaftar" },
+  { key: "showTotalKelas", title: "Jumlah Kelas PPKI", desc: "Paparkan kad bilangan kelas aktif" },
+  { key: "showTotalGuru", title: "Jumlah Guru & PPM", desc: "Paparkan kad bilangan guru dan PPM" },
+  { key: "showJantina", title: "Pecahan Jantina Murid", desc: "Statistik murid Lelaki vs Perempuan" },
+  { key: "showMuridPerKelas", title: "Pecahan Murid Mengikut Kelas", desc: "Senarai bilangan murid bagi setiap kelas" },
+  { key: "showGuruJawatan", title: "Pecahan Kakitangan Mengikut Jawatan", desc: "Statistik PKPK, Guru, PPM & Admin" },
+  { key: "showQuickActions", title: "Pintasan Pantas (Quick Actions)", desc: "Butang terus tambah Murid, Kelas & Cikgu" }
+];
 
 const schemas = {
   Murid: ["MuridID", "Nama", "No Kad Pengenalan", "Jantina", "TarikhLahir", "KelasID", "Nama Bapa", "Nama Ibu", "No Telefon", "Alamat"],
@@ -23,7 +46,6 @@ if (userPin) {
   login();
 }
 
-// Kemas kini teks 'Last sync' setiap saat
 setInterval(() => {
   if (!lastSyncTime) return;
   const diffSec = Math.floor((Date.now() - lastSyncTime) / 1000);
@@ -52,6 +74,7 @@ async function login() {
   if (ok) {
     localStorage.setItem("ppki_pin", pin);
     document.getElementById("loginScreen").classList.add("hidden");
+    switchTab("Dashboard");
   } else {
     err.classList.remove("hidden");
   }
@@ -72,7 +95,7 @@ async function loadData() {
     lastSyncTime = Date.now();
     const el = document.getElementById("lastSyncText");
     if (el) el.innerText = "Last sync: Just now";
-    renderList();
+    renderCurrentView();
     return true;
   } catch (e) {
     document.getElementById("loading").classList.add("hidden");
@@ -83,17 +106,216 @@ async function loadData() {
 
 function switchTab(tab) {
   currentTab = tab;
-  document.querySelectorAll(".tab-btn").forEach(b => b.className = "tab-btn text-slate-500 text-sm py-1 px-4");
-  document.getElementById(`tab-${tab}`).className = "tab-btn text-blue-700 font-bold text-sm py-1 px-4";
+  document.querySelectorAll(".tab-btn").forEach(b => {
+    b.className = "tab-btn text-slate-500 text-xs py-1 px-2 flex flex-col items-center";
+  });
+  document.getElementById(`tab-${tab}`).className = "tab-btn text-blue-700 font-bold text-xs py-1 px-2 flex flex-col items-center";
 
-  const addLabels = {
-    Murid: "+ Murid Baru",
-    Kelas: "+ Kelas Baru",
-    Guru: "+ Cikgu Baru"
-  };
-  document.getElementById("addBtn").innerText = addLabels[tab];
-  document.getElementById("searchBox").placeholder = searchPlaceholders[tab];
-  renderList();
+  document.getElementById("view-Dashboard").classList.add("hidden");
+  document.getElementById("view-List").classList.add("hidden");
+  document.getElementById("view-Tetapan").classList.add("hidden");
+
+  if (tab === "Dashboard") {
+    document.getElementById("view-Dashboard").classList.remove("hidden");
+    renderDashboard();
+  } else if (tab === "Tetapan") {
+    document.getElementById("view-Tetapan").classList.remove("hidden");
+    renderSettings();
+  } else {
+    document.getElementById("view-List").classList.remove("hidden");
+    const addLabels = { Murid: "+ Murid Baru", Kelas: "+ Kelas Baru", Guru: "+ Cikgu Baru" };
+    document.getElementById("addBtn").innerText = addLabels[tab];
+    document.getElementById("searchBox").placeholder = searchPlaceholders[tab];
+    renderList();
+  }
+}
+
+function renderCurrentView() {
+  if (currentTab === "Dashboard") renderDashboard();
+  else if (currentTab === "Tetapan") renderSettings();
+  else renderList();
+}
+
+function renderDashboard() {
+  const container = document.getElementById("view-Dashboard");
+  const totalMurid = db.Murid.length;
+  const totalKelas = db.Kelas.length;
+  const totalGuru = db.Guru.length;
+
+  let html = `<div class="flex justify-between items-center">
+    <h2 class="font-bold text-slate-800 text-base">Ringkasan Data PPKI</h2>
+    <button onclick="switchTab('Tetapan')" class="text-xs text-blue-700 font-semibold">Ubah Paparan &#9881;</button>
+  </div>`;
+
+  // Kad Statistik Utama (Grid)
+  let topCards = "";
+  if (dashSettings.showTotalMurid) {
+    topCards += `<div onclick="switchTab('Murid')" class="bg-gradient-to-br from-blue-600 to-blue-800 text-white p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
+      <p class="text-xs text-blue-100">Jumlah Murid</p>
+      <p class="text-3xl font-extrabold mt-1">${totalMurid}</p>
+      <p class="text-[11px] text-blue-200 mt-1">Lihat senarai &rarr;</p>
+    </div>`;
+  }
+  if (dashSettings.showTotalKelas) {
+    topCards += `<div onclick="switchTab('Kelas')" class="bg-white border p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
+      <p class="text-xs text-slate-500">Jumlah Kelas</p>
+      <p class="text-3xl font-extrabold text-slate-800 mt-1">${totalKelas}</p>
+      <p class="text-[11px] text-blue-600 mt-1">Lihat kelas &rarr;</p>
+    </div>`;
+  }
+  if (dashSettings.showTotalGuru) {
+    topCards += `<div onclick="switchTab('Guru')" class="bg-white border p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
+      <p class="text-xs text-slate-500">Guru & PPM</p>
+      <p class="text-3xl font-extrabold text-slate-800 mt-1">${totalGuru}</p>
+      <p class="text-[11px] text-blue-600 mt-1">Lihat staf &rarr;</p>
+    </div>`;
+  }
+  if (topCards) {
+    html += `<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">${topCards}</div>`;
+  }
+
+  // Pecahan Jantina Murid
+  if (dashSettings.showJantina) {
+    const lelaki = db.Murid.filter(m => String(m["Jantina"] || "").toLowerCase().startsWith("l")).length;
+    const perempuan = db.Murid.filter(m => String(m["Jantina"] || "").toLowerCase().startsWith("p")).length;
+    const pctL = totalMurid ? Math.round((lelaki / totalMurid) * 100) : 0;
+    const pctP = totalMurid ? 100 - pctL : 0;
+
+    html += `<div class="bg-white border rounded-2xl p-4 shadow-sm">
+      <h3 class="font-bold text-sm text-slate-800 mb-3">Pecahan Jantina Murid</h3>
+      <div class="flex justify-between text-xs font-semibold mb-1.5">
+        <span class="text-blue-700">Lelaki: ${lelaki} (${pctL}%)</span>
+        <span class="text-pink-600">Perempuan: ${perempuan} (${pctP}%)</span>
+      </div>
+      <div class="w-full h-3 bg-pink-200 rounded-full overflow-hidden flex">
+        <div class="bg-blue-600 h-full" style="width: ${pctL}%"></div>
+      </div>
+    </div>`;
+  }
+
+  // Pecahan Murid Mengikut Kelas
+  if (dashSettings.showMuridPerKelas) {
+    const classCounts = {};
+    db.Kelas.forEach(k => { if (k["Nama Kelas"]) classCounts[k["Nama Kelas"]] = 0; });
+    db.Murid.forEach(m => {
+      const k = m["KelasID"] || "Tiada Kelas";
+      classCounts[k] = (classCounts[k] || 0) + 1;
+    });
+
+    const rows = Object.entries(classCounts).map(([kelas, count]) => `
+      <div class="flex justify-between items-center py-2 border-b last:border-b-0">
+        <span class="text-sm font-medium text-slate-700">Kelas ${kelas}</span>
+        <span class="bg-blue-50 text-blue-700 font-bold text-xs px-2.5 py-1 rounded-full">${count} murid</span>
+      </div>
+    `).join("") || `<p class="text-xs text-slate-400">Tiada data kelas.</p>`;
+
+    html += `<div class="bg-white border rounded-2xl p-4 shadow-sm">
+      <h3 class="font-bold text-sm text-slate-800 mb-2">Bilangan Murid Mengikut Kelas</h3>
+      <div>${rows}</div>
+    </div>`;
+  }
+
+  // Pecahan Kakitangan Mengikut Jawatan
+  if (dashSettings.showGuruJawatan) {
+    const roleCounts = {};
+    db.Guru.forEach(g => {
+      const role = (g["Jawatan"] || "Lain-lain").trim();
+      roleCounts[role] = (roleCounts[role] || 0) + 1;
+    });
+
+    const badges = Object.entries(roleCounts).map(([role, count]) => `
+      <div class="bg-slate-50 border rounded-xl p-3 text-center">
+        <p class="text-lg font-extrabold text-slate-800">${count}</p>
+        <p class="text-xs text-slate-500 font-medium">${role}</p>
+      </div>
+    `).join("") || `<p class="text-xs text-slate-400">Tiada data guru.</p>`;
+
+    html += `<div class="bg-white border rounded-2xl p-4 shadow-sm">
+      <h3 class="font-bold text-sm text-slate-800 mb-3">Kakitangan Mengikut Jawatan</h3>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${badges}</div>
+    </div>`;
+  }
+
+  // Pintasan Pantas
+  if (dashSettings.showQuickActions) {
+    html += `<div class="bg-white border rounded-2xl p-4 shadow-sm">
+      <h3 class="font-bold text-sm text-slate-800 mb-3">Pintasan Pantas</h3>
+      <div class="grid grid-cols-3 gap-2">
+        <button onclick="quickAdd('Murid')" class="bg-emerald-50 text-emerald-700 border border-emerald-200 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Murid Baru</button>
+        <button onclick="quickAdd('Kelas')" class="bg-blue-50 text-blue-700 border border-blue-200 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Kelas Baru</button>
+        <button onclick="quickAdd('Guru')" class="bg-purple-50 text-purple-700 border border-purple-200 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Cikgu Baru</button>
+      </div>
+    </div>`;
+  }
+
+  // Jika semua widget dimatikan dalam Tetapan
+  if (!Object.values(dashSettings).some(Boolean)) {
+    html += `<div class="bg-white border rounded-2xl p-8 text-center">
+      <p class="text-sm text-slate-500 mb-3">Semua paparan Dashboard telah dimatikan.</p>
+      <button onclick="switchTab('Tetapan')" class="bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-xl">Buka Tetapan</button>
+    </div>`;
+  }
+
+  container.innerHTML = html;
+}
+
+function quickAdd(targetTab) {
+  switchTab(targetTab);
+  openModal();
+}
+
+function renderSettings() {
+  const container = document.getElementById("view-Tetapan");
+  const togglesHtml = settingLabels.map(item => {
+    const isOn = dashSettings[item.key];
+    return `<div class="flex items-center justify-between py-3 border-b last:border-b-0 gap-3">
+      <div>
+        <p class="text-sm font-semibold text-slate-800">${item.title}</p>
+        <p class="text-xs text-slate-500">${item.desc}</p>
+      </div>
+      <label class="relative inline-flex items-center cursor-pointer shrink-0">
+        <input type="checkbox" class="sr-only peer" ${isOn ? "checked" : ""} onchange="toggleSetting('${item.key}', this.checked)">
+        <div class="w-11 h-6 bg-slate-300 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+      </label>
+    </div>`;
+  }).join("");
+
+  container.innerHTML = `
+    <div class="bg-white border rounded-2xl p-4 shadow-sm">
+      <div class="flex justify-between items-center mb-2">
+        <div>
+          <h2 class="font-bold text-base text-slate-800">Tetapan Paparan Dashboard</h2>
+          <p class="text-xs text-slate-500">Pilih maklumat yang ingin dipaparkan pada halaman utama</p>
+        </div>
+        <button onclick="resetSettings()" class="text-xs text-blue-600 font-semibold">Set Semula</button>
+      </div>
+      <div class="mt-3">${togglesHtml}</div>
+    </div>
+
+    <div class="bg-white border rounded-2xl p-4 shadow-sm flex justify-between items-center">
+      <div>
+        <p class="text-sm font-semibold text-slate-800">Log Keluar / Tukar PIN</p>
+        <p class="text-xs text-slate-500">Kunci semula akses aplikasi di peranti ini</p>
+      </div>
+      <button onclick="logout()" class="bg-red-50 text-red-600 border border-red-200 px-3 py-2 rounded-xl text-xs font-semibold">Log Keluar</button>
+    </div>
+  `;
+}
+
+function toggleSetting(key, value) {
+  dashSettings[key] = value;
+  localStorage.setItem("ppki_dash_settings", JSON.stringify(dashSettings));
+}
+
+function resetSettings() {
+  dashSettings = Object.assign({}, defaultSettings);
+  localStorage.setItem("ppki_dash_settings", JSON.stringify(dashSettings));
+  renderSettings();
+}
+
+function logout() {
+  localStorage.removeItem("ppki_pin");
+  location.reload();
 }
 
 function renderList() {
