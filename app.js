@@ -1,5 +1,6 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbynIaHXgyREjQqhxNisE-EiNIduc2jR6kQthY_E7lbyWHaOFpN1mKJYQizbr9mKQ4Le/exec";
 let userEmail = localStorage.getItem("ppki_email") || "";
+let userPassword = localStorage.getItem("ppki_pass") || "";
 let currentUser = null;
 let currentTab = "Dashboard";
 let db = { Murid: [], Kelas: [], Guru: [] };
@@ -33,7 +34,6 @@ function cycleTheme() {
 
 applyTheme(currentTheme);
 
-// Tetapan mode susunan/tapisan senarai
 let filterMode = "all";
 let filterValue = "ALL";
 let currentDisplayedItems = [];
@@ -78,9 +78,8 @@ function getSchemas() {
 }
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-if (userEmail) {
-  document.getElementById("emailInput").value = userEmail;
-  login();
+if (userEmail && userPassword) {
+  autoLoginSavedSession();
 }
 
 setInterval(() => {
@@ -93,29 +92,148 @@ setInterval(() => {
   else el.innerText = `Last sync: ${Math.floor(diffSec / 60)}m ago`;
 }, 1000);
 
-async function login() {
-  const email = document.getElementById("emailInput").value.trim().toLowerCase();
-  const btn = document.getElementById("loginBtn");
+function showLoginError(msg) {
   const err = document.getElementById("loginErr");
-  if (!email) return;
+  err.innerText = msg;
+  err.classList.remove("hidden");
+}
 
-  btn.innerText = "Menyemak...";
-  btn.disabled = true;
-  err.classList.add("hidden");
-  userEmail = email;
+function resetLoginStep() {
+  document.getElementById("loginErr").classList.add("hidden");
+  document.getElementById("stepEmail").classList.remove("hidden");
+  document.getElementById("stepPassword").classList.add("hidden");
+  document.getElementById("stepSetPassword").classList.add("hidden");
+  document.getElementById("passwordInput").value = "";
+  document.getElementById("newPassInput").value = "";
+  document.getElementById("confirmPassInput").value = "";
+}
 
+async function autoLoginSavedSession() {
   const ok = await loadData();
-  btn.innerText = "Masuk";
-  btn.disabled = false;
-
   if (ok) {
-    localStorage.setItem("ppki_email", email);
     document.getElementById("loginScreen").classList.add("hidden");
     document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.role})`;
     switchTab("Dashboard");
   } else {
     localStorage.removeItem("ppki_email");
-    err.classList.remove("hidden");
+    localStorage.removeItem("ppki_pass");
+    document.getElementById("emailInput").value = userEmail;
+  }
+}
+
+async function checkEmailStep(e) {
+  e.preventDefault();
+  const email = document.getElementById("emailInput").value.trim().toLowerCase();
+  const btn = document.getElementById("checkEmailBtn");
+  document.getElementById("loginErr").classList.add("hidden");
+  if (!email) return;
+
+  btn.innerText = "Menyemak...";
+  btn.disabled = true;
+
+  try {
+    const res = await fetch(`${API_URL}?action=check&email=${encodeURIComponent(email)}`);
+    const data = await res.json();
+    btn.innerText = "Seterusnya";
+    btn.disabled = false;
+
+    if (data.status !== "success") {
+      showLoginError(data.message || "Emel tidak sah atau belum dibenarkan oleh Admin.");
+      return;
+    }
+
+    userEmail = email;
+    document.getElementById("stepEmail").classList.add("hidden");
+    if (data.hasPassword) {
+      document.getElementById("welcomeUserText").innerText = `Selamat kembali, ${data.name}`;
+      document.getElementById("stepPassword").classList.remove("hidden");
+      document.getElementById("passwordInput").focus();
+    } else {
+      document.getElementById("newUserText").innerText = `Selamat datang, ${data.name}`;
+      document.getElementById("stepSetPassword").classList.remove("hidden");
+      document.getElementById("newPassInput").focus();
+    }
+  } catch (err) {
+    btn.innerText = "Seterusnya";
+    btn.disabled = false;
+    showLoginError("Ralat sambungan ke pelayan.");
+  }
+}
+
+async function verifyPasswordStep(e) {
+  e.preventDefault();
+  const pass = document.getElementById("passwordInput").value.trim();
+  const btn = document.getElementById("verifyPassBtn");
+  document.getElementById("loginErr").classList.add("hidden");
+  if (!pass) return;
+
+  btn.innerText = "Mengesahkan...";
+  btn.disabled = true;
+  userPassword = pass;
+
+  const ok = await loadData();
+  btn.innerText = "Log Masuk";
+  btn.disabled = false;
+
+  if (ok) {
+    localStorage.setItem("ppki_email", userEmail);
+    localStorage.setItem("ppki_pass", userPassword);
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.role})`;
+    switchTab("Dashboard");
+  } else {
+    showLoginError("Kata laluan tidak tepat. Sila cuba lagi.");
+  }
+}
+
+async function createPasswordStep(e) {
+  e.preventDefault();
+  const newPass = document.getElementById("newPassInput").value.trim();
+  const confirmPass = document.getElementById("confirmPassInput").value.trim();
+  const btn = document.getElementById("setPassBtn");
+  document.getElementById("loginErr").classList.add("hidden");
+
+  if (newPass.length < 6) {
+    showLoginError("Kata laluan mestilah sekurang-kurangnya 6 aksara.");
+    return;
+  }
+  if (newPass !== confirmPass) {
+    showLoginError("Pengesahan kata laluan tidak sepadan.");
+    return;
+  }
+
+  btn.innerText = "Menyimpan...";
+  btn.disabled = true;
+
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "setPassword", email: userEmail, newPassword: newPass })
+    });
+    const data = await res.json();
+    if (data.status !== "success") {
+      btn.innerText = "Simpan & Log Masuk";
+      btn.disabled = false;
+      showLoginError(data.message || "Gagal menetapkan kata laluan.");
+      return;
+    }
+
+    userPassword = newPass;
+    const ok = await loadData();
+    btn.innerText = "Simpan & Log Masuk";
+    btn.disabled = false;
+
+    if (ok) {
+      localStorage.setItem("ppki_email", userEmail);
+      localStorage.setItem("ppki_pass", userPassword);
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.role})`;
+      switchTab("Dashboard");
+    }
+  } catch (err) {
+    btn.innerText = "Simpan & Log Masuk";
+    btn.disabled = false;
+    showLoginError("Ralat sambungan ke pelayan.");
   }
 }
 
@@ -125,7 +243,7 @@ async function loadData() {
   document.getElementById("loading").classList.remove("hidden");
 
   try {
-    const res = await fetch(`${API_URL}?email=${encodeURIComponent(userEmail)}`);
+    const res = await fetch(`${API_URL}?action=data&email=${encodeURIComponent(userEmail)}&password=${encodeURIComponent(userPassword)}`);
     const data = await res.json();
     document.getElementById("loading").classList.add("hidden");
     if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Sync</span>`;
@@ -276,7 +394,7 @@ function renderDashboard() {
   }
   if (dashSettings.showTotalGuru) {
     topCards += `<div onclick="switchTab('Guru')" class="th-card border p-4 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition">
-      <p class="text-xs th-muted">Guru & PPM</p>
+      <p class="text-xs th-muted">Guru &amp; PPM</p>
       <p class="text-3xl font-extrabold th-text mt-1">${totalGuru}</p>
       <p class="text-[11px] th-accent-text mt-1">Lihat staf &rarr;</p>
     </div>`;
@@ -439,6 +557,7 @@ function resetSettings() {
 
 function logout() {
   localStorage.removeItem("ppki_email");
+  localStorage.removeItem("ppki_pass");
   location.reload();
 }
 
@@ -563,6 +682,7 @@ async function saveRecord(e) {
 
   const payload = {
     email: userEmail,
+    password: userPassword,
     sheet: currentTab,
     action: editState ? "edit" : "add",
     keyField: keyFields[currentTab],
