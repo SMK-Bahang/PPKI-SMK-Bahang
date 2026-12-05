@@ -2,12 +2,13 @@
   "name": "PPKI SMK Bahang",
   "short_name": "PPKI Bahang",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#f8fafc",
+  "background_color": "#1e40af",
   "theme_color": "#1e40af",
   "icons": [
     {
-      "src": "https://cdn-icons-png.flaticon.com/512/3135/3135755.png",
+      "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
