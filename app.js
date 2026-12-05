@@ -10,6 +10,11 @@ const schemas = {
   Guru: ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon"]
 };
 const keyFields = { Murid: "MuridID", Kelas: "KelasID", Guru: "GuruID" };
+const searchPlaceholders = {
+  Murid: "Cari nama murid, No. IC, kelas...",
+  Kelas: "Cari nama kelas atau guru kelas...",
+  Guru: "Cari nama guru, jawatan, no. telefon..."
+};
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 if (userPin) {
@@ -41,17 +46,22 @@ async function login() {
 }
 
 async function loadData() {
+  const syncBtn = document.getElementById("syncBtn");
+  if (syncBtn) syncBtn.innerHTML = `<span class="animate-spin inline-block">&#8635;</span> <span>Menyegerak...</span>`;
   document.getElementById("loading").classList.remove("hidden");
+
   try {
     const res = await fetch(`${API_URL}?pin=${encodeURIComponent(userPin)}`);
     const data = await res.json();
     document.getElementById("loading").classList.add("hidden");
+    if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Segerak</span>`;
     if (data.status !== "success") return false;
     db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru };
     renderList();
     return true;
   } catch (e) {
     document.getElementById("loading").classList.add("hidden");
+    if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Segerak</span>`;
     return false;
   }
 }
@@ -60,6 +70,8 @@ function switchTab(tab) {
   currentTab = tab;
   document.querySelectorAll(".tab-btn").forEach(b => b.className = "tab-btn text-slate-500 text-sm py-1 px-4");
   document.getElementById(`tab-${tab}`).className = "tab-btn text-blue-700 font-bold text-sm py-1 px-4";
+  document.getElementById("addBtn").innerText = `+ Tambah ${tab}`;
+  document.getElementById("searchBox").placeholder = searchPlaceholders[tab];
   renderList();
 }
 
