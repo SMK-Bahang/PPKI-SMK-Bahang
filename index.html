@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PPKI SMK Bahang</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1e40af">
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 pb-20">
+
+  <!-- Skrin PIN -->
+  <div id="loginScreen" class="fixed inset-0 bg-blue-900 flex items-center justify-center p-6 z-50">
+    <div class="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl text-center">
+      <h1 class="text-xl font-bold text-blue-900">PPKI SMK Bahang</h1>
+      <p class="text-sm text-slate-500 mt-1 mb-4">Masukkan PIN Guru untuk akses pangkalan data</p>
+      <input id="pinInput" type="password" inputmode="numeric" placeholder="Masukkan PIN"
+        class="w-full border rounded-xl px-4 py-3 text-center text-lg tracking-widest mb-3 focus:outline-blue-600">
+      <button onclick="login()" class="w-full bg-blue-700 text-white font-semibold py-3 rounded-xl">Masuk</button>
+      <p id="loginErr" class="text-red-500 text-xs mt-2 hidden">PIN salah atau gagal sambung ke server.</p>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-blue-800 text-white p-4 sticky top-0 z-30 shadow">
+    <div class="flex justify-between items-center max-w-2xl mx-auto">
+      <div>
+        <h1 class="font-bold text-lg">PPKI SMK Bahang</h1>
+        <p class="text-xs text-blue-200">Sistem Maklumat Murid, Kelas & Guru</p>
+      </div>
+      <button onclick="loadData()" class="bg-blue-700 px-3 py-1.5 rounded-lg text-xs">Muat Semula</button>
+    </div>
+  </header>
+
+  <!-- Kandungan Utama -->
+  <main class="max-w-2xl mx-auto p-4">
+    <div class="flex gap-2 mb-4">
+      <input id="searchBox" oninput="renderList()" type="text" placeholder="Cari nama, No. IC, kelas..."
+        class="flex-1 bg-white border rounded-xl px-3 py-2 text-sm shadow-sm">
+      <button onclick="openModal()" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm">+ Tambah</button>
+    </div>
+
+    <div id="loading" class="text-center py-10 text-slate-500 text-sm hidden">Memuatkan data...</div>
+    <div id="listContainer" class="space-y-3"></div>
+  </main>
+
+  <!-- Navigasi Bawah -->
+  <nav class="fixed bottom-0 inset-x-0 bg-white border-t flex justify-around py-2 z-30">
+    <button onclick="switchTab('Murid')" id="tab-Murid" class="tab-btn text-blue-700 font-bold text-sm py-1 px-4">Murid</button>
+    <button onclick="switchTab('Kelas')" id="tab-Kelas" class="tab-btn text-slate-500 text-sm py-1 px-4">Kelas</button>
+    <button onclick="switchTab('Guru')" id="tab-Guru" class="tab-btn text-slate-500 text-sm py-1 px-4">Guru</button>
+  </nav>
+
+  <!-- Modal Tambah / Edit -->
+  <div id="editModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-40">
+    <div class="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5">
+      <h2 id="modalTitle" class="font-bold text-lg mb-3">Edit Maklumat</h2>
+      <form id="recordForm" onsubmit="saveRecord(event)" class="space-y-3"></form>
+      <div class="flex gap-2 mt-5">
+        <button type="button" onclick="closeModal()" class="flex-1 bg-slate-200 py-2.5 rounded-xl text-sm font-semibold">Batal</button>
+        <button type="submit" form="recordForm" id="saveBtn" class="flex-1 bg-blue-700 text-white py-2.5 rounded-xl text-sm font-semibold">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbynIaHXgyREjQqhxNisE-EiNIduc2jR6kQthY_E7lbyWHaOFpN1mKJYQizbr9mKQ4Le/exec";
+let userPin = localStorage.getItem("ppki_pin") || "";
+let currentTab = "Murid";
+let db = { Murid: [], Kelas: [], Guru: [] };
+let editState = null;
+
+const schemas = {
+  Murid: ["MuridID", "NoIC", "Jantina", "TarikhLahir", "KelasID", "NamaBapa", "NamaIbu", "NoTelefon", "Alamat"],
+  Kelas: ["KelasID", "GuruKelas"],
+  Guru: ["GuruID", "Jawatan", "EmailGuru", "No phone"]
+};
+const keyFields = { Murid: "NoIC", Kelas: "KelasID", Guru: "GuruID" };
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+if (userPin) {
+  document.getElementById("pinInput").value = userPin;
+  login();
+}
+
+async function login() {
+  const pin = document.getElementById("pinInput").value.trim();
+  if (!pin) return;
+  userPin = pin;
+  const ok = await loadData();
+  if (ok) {
+    localStorage.setItem("ppki_pin", pin);
+    document.getElementById("loginScreen").classList.add("hidden");
+  } else {
+    document.getElementById("loginErr").classList.remove("hidden");
+  }
+}
+
+async function loadData() {
+  document.getElementById("loading").classList.remove("hidden");
+  try {
+    const res = await fetch(`${API_URL}?pin=${encodeURIComponent(userPin)}`);
+    const data = await res.json();
+    document.getElementById("loading").classList.add("hidden");
+    if (data.status !== "success") return false;
+    db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru };
+    renderList();
+    return true;
+  } catch (e) {
+    document.getElementById("loading").classList.add("hidden");
+    return false;
+  }
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll(".tab-btn").forEach(b => b.className = "tab-btn text-slate-500 text-sm py-1 px-4");
+  document.getElementById(`tab-${tab}`).className = "tab-btn text-blue-700 font-bold text-sm py-1 px-4";
+  renderList();
+}
+
+function renderList() {
+  const q = document.getElementById("searchBox").value.toLowerCase();
+  const container = document.getElementById("listContainer");
+  const items = db[currentTab].filter(item => Object.values(item).some(v => String(v).toLowerCase().includes(q)));
+
+  container.innerHTML = items.map((item, idx) => {
+    if (currentTab === "Murid") {
+      return `<div onclick='openModal(${JSON.stringify(item)})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer">
+        <div class="flex justify-between items-start">
+          <h3 class="font-bold text-slate-900">${item.MuridID || "-"}</h3>
+          <span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2 py-0.5 rounded">${item.KelasID || "-"}</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-1">IC: ${item.NoIC} • ${item.Jantina}</p>
+        <p class="text-xs text-slate-600 mt-1">Tel: ${item.NoTelefon || "-"}</p>
+      </div>`;
+    }
+    if (currentTab === "Kelas") {
+      return `<div onclick='openModal(${JSON.stringify(item)})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer flex justify-between items-center">
+        <div>
+          <h3 class="font-bold text-slate-900">Kelas ${item.KelasID}</h3>
+          <p class="text-xs text-slate-500">Guru Kelas: ${item.GuruKelas || "-"}</p>
+        </div>
+        <span class="text-xs text-blue-600 font-semibold">Edit</span>
+      </div>`;
+    }
+    return `<div onclick='openModal(${JSON.stringify(item)})' class="bg-white p-4 rounded-xl shadow-sm border active:bg-blue-50 cursor-pointer flex justify-between items-center">
+      <div>
+        <h3 class="font-bold text-slate-900 capitalize">${item.GuruID}</h3>
+        <p class="text-xs text-slate-500 uppercase">${item.Jawatan || "-"} • ${item["No phone"] || "Tiada No. Tel"}</p>
+      </div>
+      <span class="text-xs text-blue-600 font-semibold">Edit</span>
+    </div>`;
+  }).join("") || `<p class="text-center text-sm text-slate-400 py-6">Tiada rekod dijumpai.</p>`;
+}
+
+function openModal(item = null) {
+  editState = item;
+  document.getElementById("modalTitle").innerText = item ? `Edit ${currentTab}` : `Tambah ${currentTab}`;
+  const fields = schemas[currentTab];
+  document.getElementById("recordForm").innerHTML = fields.map(f => `
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">${f}</label>
+      <input name="${f}" value="${item ? (item[f] || "") : ""}" ${item && f === keyFields[currentTab] ? "readonly class='w-full border bg-slate-100 rounded-lg px-3 py-2 text-sm'" : "class='w-full border rounded-lg px-3 py-2 text-sm'"}>
+    </div>
+  `).join("");
+  document.getElementById("editModal").classList.remove("hidden");
+  document.getElementById("editModal").classList.add("flex");
+}
+
+function closeModal() {
+  document.getElementById("editModal").classList.add("hidden");
+  document.getElementById("editModal").classList.remove("flex");
+}
+
+async function saveRecord(e) {
+  e.preventDefault();
+  const btn = document.getElementById("saveBtn");
+  btn.innerText = "Menyimpan...";
+  btn.disabled = true;
+
+  const formData = new FormData(e.target);
+  let record = {};
+  formData.forEach((v, k) => record[k] = v);
+
+  const payload = {
+    pin: userPin,
+    sheet: currentTab,
+    action: editState ? "edit" : "add",
+    keyField: keyFields[currentTab],
+    keyValue: editState ? editState[keyFields[currentTab]] : "",
+    record
+  };
+
+  await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+  btn.innerText = "Simpan";
+  btn.disabled = false;
+  closeModal();
+  loadData();
+}
+</script>
+</body>
+</html>
