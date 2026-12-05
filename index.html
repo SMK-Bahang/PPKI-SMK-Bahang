@@ -8,7 +8,6 @@
   <meta id="themeColorMeta" name="theme-color" content="#1e40af">
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    /* Pemboleh ubah warna untuk setiap tema */
     :root, [data-theme="default"] {
       --bg-page: #f1f5f9;
       --bg-card: #ffffff;
@@ -91,15 +90,42 @@
 </head>
 <body class="pb-24">
 
-  <!-- Skrin Log Masuk Emel -->
+  <!-- Skrin Log Masuk Berperingkat (Emel -> Password / Set Password) -->
   <div id="loginScreen" class="fixed inset-0 th-header flex items-center justify-center p-6 z-50">
     <div class="th-card border rounded-2xl p-6 w-full max-w-sm shadow-xl text-center">
       <h1 class="text-xl font-bold th-accent-text">PPKI SMK Bahang</h1>
-      <p class="text-sm th-muted mt-1 mb-4">Masukkan Emel Guru berdaftar untuk akses</p>
-      <input id="emailInput" type="email" placeholder="contoh@moe.gov.my"
-        class="w-full border th-input rounded-xl px-4 py-3 text-center text-sm mb-3 focus:outline-none">
-      <button onclick="login()" id="loginBtn" class="w-full th-accent-bg font-semibold py-3 rounded-xl">Masuk</button>
-      <p id="loginErr" class="text-red-500 text-xs mt-2 hidden">Emel tidak sah atau belum dibenarkan oleh Admin.</p>
+
+      <!-- Langkah 1: Semak Emel -->
+      <form id="stepEmail" onsubmit="checkEmailStep(event)" class="mt-1">
+        <p class="text-sm th-muted mb-4">Masukkan Emel Guru berdaftar untuk akses</p>
+        <input id="emailInput" type="email" required placeholder="contoh@moe.gov.my"
+          class="w-full border th-input rounded-xl px-4 py-3 text-center text-sm mb-3 focus:outline-none">
+        <button type="submit" id="checkEmailBtn" class="w-full th-accent-bg font-semibold py-3 rounded-xl">Seterusnya</button>
+      </form>
+
+      <!-- Langkah 2A: Masukkan Kata Laluan Sedia Ada -->
+      <form id="stepPassword" onsubmit="verifyPasswordStep(event)" class="hidden mt-1">
+        <p id="welcomeUserText" class="text-xs font-semibold th-accent-text mb-1"></p>
+        <p class="text-sm th-muted mb-4">Masukkan kata laluan akaun anda</p>
+        <input id="passwordInput" type="password" required placeholder="Kata laluan"
+          class="w-full border th-input rounded-xl px-4 py-3 text-center text-sm mb-3 focus:outline-none">
+        <button type="submit" id="verifyPassBtn" class="w-full th-accent-bg font-semibold py-3 rounded-xl">Log Masuk</button>
+        <button type="button" onclick="resetLoginStep()" class="mt-3 text-xs th-muted underline">Tukar emel lain</button>
+      </form>
+
+      <!-- Langkah 2B: Set Kata Laluan Kali Pertama -->
+      <form id="stepSetPassword" onsubmit="createPasswordStep(event)" class="hidden mt-1">
+        <p id="newUserText" class="text-xs font-semibold th-accent-text mb-1"></p>
+        <p class="text-xs th-muted mb-3">Akaun baharu dikesan. Sila cipta kata laluan anda (minimum 6 aksara)</p>
+        <input id="newPassInput" type="password" minlength="6" required placeholder="Cipta kata laluan baharu"
+          class="w-full border th-input rounded-xl px-4 py-3 text-center text-sm mb-2 focus:outline-none">
+        <input id="confirmPassInput" type="password" minlength="6" required placeholder="Sahkan kata laluan"
+          class="w-full border th-input rounded-xl px-4 py-3 text-center text-sm mb-3 focus:outline-none">
+        <button type="submit" id="setPassBtn" class="w-full bg-emerald-600 text-white font-semibold py-3 rounded-xl">Simpan &amp; Log Masuk</button>
+        <button type="button" onclick="resetLoginStep()" class="mt-3 text-xs th-muted underline">Tukar emel lain</button>
+      </form>
+
+      <p id="loginErr" class="text-red-500 text-xs mt-3 hidden"></p>
     </div>
   </div>
 
@@ -108,7 +134,7 @@
     <div class="flex justify-between items-center max-w-2xl mx-auto gap-2">
       <div class="min-w-0">
         <h1 class="font-bold text-lg truncate">PPKI SMK Bahang</h1>
-        <p id="userBadge" class="text-xs text-white/80 truncate">Sistem Maklumat Murid, Kelas & Guru</p>
+        <p id="userBadge" class="text-xs text-white/80 truncate">Sistem Maklumat Murid, Kelas &amp; Guru</p>
       </div>
       <div class="text-right shrink-0">
         <div class="inline-flex items-center gap-1.5">
