@@ -52,11 +52,15 @@
 
     <!-- Seksyen 2: Senarai Murid / Kelas / Guru -->
     <section id="view-List" class="hidden">
-      <div class="flex gap-2 mb-4">
+      <div class="flex gap-2 mb-3">
         <input id="searchBox" oninput="renderList()" type="text" placeholder="Cari nama murid, No. IC, kelas..."
           class="flex-1 bg-white border rounded-xl px-3 py-2 text-sm shadow-sm">
         <button onclick="openModal()" id="addBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm whitespace-nowrap">+ Murid Baru</button>
       </div>
+
+      <!-- Bar Pilihan Sort / Filter -->
+      <div id="filterBar" class="mb-3 space-y-2"></div>
+
       <div id="listContainer" class="space-y-3"></div>
     </section>
 
