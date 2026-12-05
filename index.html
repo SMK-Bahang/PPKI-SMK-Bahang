@@ -95,7 +95,6 @@
     <div class="th-card border rounded-2xl p-6 w-full max-w-sm shadow-xl text-center">
       <h1 class="text-xl font-bold th-accent-text">PPKI SMK Bahang</h1>
 
-      <!-- Langkah 1: Semak Emel -->
       <form id="stepEmail" onsubmit="checkEmailStep(event)" class="mt-1">
         <p class="text-sm th-muted mb-4">Masukkan Emel Guru berdaftar untuk akses</p>
         <input id="emailInput" type="email" required placeholder="contoh@moe.gov.my"
@@ -103,7 +102,6 @@
         <button type="submit" id="checkEmailBtn" class="w-full th-accent-bg font-semibold py-3 rounded-xl">Seterusnya</button>
       </form>
 
-      <!-- Langkah 2A: Masukkan Kata Laluan Sedia Ada -->
       <form id="stepPassword" onsubmit="verifyPasswordStep(event)" class="hidden mt-1">
         <p id="welcomeUserText" class="text-xs font-semibold th-accent-text mb-1"></p>
         <p class="text-sm th-muted mb-4">Masukkan kata laluan akaun anda</p>
@@ -113,7 +111,6 @@
         <button type="button" onclick="resetLoginStep()" class="mt-3 text-xs th-muted underline">Tukar emel lain</button>
       </form>
 
-      <!-- Langkah 2B: Set Kata Laluan Kali Pertama -->
       <form id="stepSetPassword" onsubmit="createPasswordStep(event)" class="hidden mt-1">
         <p id="newUserText" class="text-xs font-semibold th-accent-text mb-1"></p>
         <p class="text-xs th-muted mb-3">Akaun baharu dikesan. Sila cipta kata laluan anda (minimum 6 aksara)</p>
@@ -165,12 +162,10 @@
       <div class="flex gap-2 mb-3">
         <input id="searchBox" oninput="renderList()" type="text" placeholder="Cari nama murid, No. IC, kelas..."
           class="flex-1 border th-input rounded-xl px-3 py-2 text-sm shadow-sm focus:outline-none">
-        <button onclick="openModal()" id="addBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm whitespace-nowrap">+ Murid Baru</button>
+        <button onclick="openEditModal(null)" id="addBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm whitespace-nowrap">+ Murid Baru</button>
       </div>
 
-      <!-- Bar Pilihan Sort / Filter -->
       <div id="filterBar" class="mb-3 space-y-2"></div>
-
       <div id="listContainer" class="space-y-3"></div>
     </section>
 
@@ -197,13 +192,27 @@
     </button>
   </nav>
 
-  <!-- Modal Tambah / Edit -->
+  <!-- Modal 1: Paparan Butiran (View Mode Dahulu) -->
+  <div id="viewModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-40">
+    <div class="th-card border rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5 shadow-2xl">
+      <div class="flex justify-between items-center gap-2 border-b th-border pb-3 mb-3">
+        <h2 id="viewModalTitle" class="font-bold text-lg th-text truncate">Maklumat Rekod</h2>
+        <div id="viewModalActions" class="flex items-center gap-1.5 shrink-0"></div>
+      </div>
+      <div id="viewModalBody" class="space-y-2.5"></div>
+      <div class="mt-5">
+        <button type="button" onclick="closeViewModal()" class="w-full th-card-sub border th-text py-2.5 rounded-xl text-sm font-semibold">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Borang Tambah / Edit -->
   <div id="editModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-40">
     <div class="th-card border rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5 shadow-2xl">
       <h2 id="modalTitle" class="font-bold text-lg mb-3 th-text">Edit Maklumat</h2>
       <form id="recordForm" onsubmit="saveRecord(event)" class="space-y-3"></form>
       <div class="flex gap-2 mt-5">
-        <button type="button" onclick="closeModal()" class="flex-1 th-card-sub border th-text py-2.5 rounded-xl text-sm font-semibold">Batal</button>
+        <button type="button" onclick="closeEditModal()" class="flex-1 th-card-sub border th-text py-2.5 rounded-xl text-sm font-semibold">Batal</button>
         <button type="submit" form="recordForm" id="saveBtn" class="flex-1 th-accent-bg py-2.5 rounded-xl text-sm font-semibold">Simpan</button>
       </div>
     </div>
