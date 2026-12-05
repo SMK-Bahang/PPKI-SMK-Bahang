@@ -2,15 +2,16 @@ const API_URL = "https://script.google.com/macros/s/AKfycbynIaHXgyREjQqhxNisE-Ei
 let userEmail = localStorage.getItem("ppki_email") || "";
 let userPassword = localStorage.getItem("ppki_pass") || "";
 let currentUser = null;
+let privilegeMatrix = null;
 let currentTab = "Dashboard";
 let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
+let selectedViewIdx = null;
 let lastSyncTime = null;
 
-// Simpan status kad mana yang sedang dibuka masking-nya (mengikut ID rekod)
+// Status kad yang dibuka masking-nya
 let revealedIds = new Set();
 
-// Fungsi Masking Data Sensitif
 function maskIC(val) {
   const s = String(val || "").trim();
   if (!s || s === "-") return "-";
@@ -30,15 +31,23 @@ function maskEmail(val) {
   const s = String(val || "").trim();
   if (!s || !s.includes("@")) return s || "-";
   const [user, domain] = s.split("@");
-  const visible = user.slice(0, 2);
-  return `${visible}***@${domain}`;
+  return `${user.slice(0, 2)}***@${domain}`;
 }
 
 function toggleReveal(e, id) {
-  e.stopPropagation(); // Elak terbuka modal Edit apabila tekan ikon mata
+  e.stopPropagation();
   if (revealedIds.has(id)) revealedIds.delete(id);
   else revealedIds.add(id);
   renderList();
+}
+
+// Semakan Kebenaran Mengikut Tab & Tahap Privilege
+function canDo(tabName, actionType) {
+  if (!currentUser) return false;
+  if (currentUser.isAdmin) return true;
+  const perms = currentUser.permissions || {};
+  const tabPerms = perms[tabName] || { view: true, add: false, edit: false, remove: false };
+  return Boolean(tabPerms[actionType]);
 }
 
 // Pengurusan Tema
@@ -91,7 +100,7 @@ const settingLabels = [
   { key: "showJantina", title: "Pecahan Jantina Murid", desc: "Statistik murid Lelaki vs Perempuan" },
   { key: "showMuridPerKelas", title: "Pecahan Murid Mengikut Kelas", desc: "Senarai bilangan murid bagi setiap kelas" },
   { key: "showGuruJawatan", title: "Pecahan Kakitangan Mengikut Jawatan", desc: "Statistik mengikut peranan staf" },
-  { key: "showQuickActions", title: "Pintasan Pantas (Quick Actions)", desc: "Butang terus tambah Murid, Kelas & Cikgu" }
+  { key: "showQuickActions", title: "Pintasan Pantas (Quick Actions)", desc: "Butang terus tambah rekod baharu" }
 ];
 
 const keyFields = { Murid: "MuridID", Kelas: "KelasID", Guru: "GuruID" };
@@ -106,7 +115,7 @@ function getSchemas() {
     Murid: ["MuridID", "Nama", "No Kad Pengenalan", "Jantina", "TarikhLahir", "KelasID", "Nama Bapa", "Nama Ibu", "No Telefon", "Alamat"],
     Kelas: ["KelasID", "Nama Kelas", "Guru Kelas"],
     Guru: currentUser && currentUser.isAdmin
-      ? ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon", "Akses"]
+      ? ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon", "Privilege", "Akses"]
       : ["GuruID", "Nama", "Jawatan", "Alamat Email", "No Telefon"]
   };
 }
@@ -146,7 +155,7 @@ async function autoLoginSavedSession() {
   const ok = await loadData();
   if (ok) {
     document.getElementById("loginScreen").classList.add("hidden");
-    document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.role})`;
+    document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.privilege})`;
     switchTab("Dashboard");
   } else {
     localStorage.removeItem("ppki_email");
@@ -213,7 +222,7 @@ async function verifyPasswordStep(e) {
     localStorage.setItem("ppki_email", userEmail);
     localStorage.setItem("ppki_pass", userPassword);
     document.getElementById("loginScreen").classList.add("hidden");
-    document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.role})`;
+    document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.privilege})`;
     switchTab("Dashboard");
   } else {
     showLoginError("Kata laluan tidak tepat. Sila cuba lagi.");
@@ -261,7 +270,7 @@ async function createPasswordStep(e) {
       localStorage.setItem("ppki_email", userEmail);
       localStorage.setItem("ppki_pass", userPassword);
       document.getElementById("loginScreen").classList.add("hidden");
-      document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.role})`;
+      document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.privilege})`;
       switchTab("Dashboard");
     }
   } catch (err) {
@@ -283,6 +292,7 @@ async function loadData() {
     if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Sync</span>`;
     if (data.status !== "success") return false;
     currentUser = data.user;
+    privilegeMatrix = data.matrix || null;
     db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru };
     lastSyncTime = Date.now();
     const el = document.getElementById("lastSyncText");
@@ -300,7 +310,7 @@ function switchTab(tab) {
   currentTab = tab;
   filterMode = "all";
   filterValue = "ALL";
-  revealedIds.clear(); // Tutup semula masking apabila tukar tab
+  revealedIds.clear();
 
   document.querySelectorAll(".tab-btn").forEach(b => {
     b.className = "tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center";
@@ -322,7 +332,7 @@ function switchTab(tab) {
     const addBtn = document.getElementById("addBtn");
     const addLabels = { Murid: "+ Murid Baru", Kelas: "+ Kelas Baru", Guru: "+ Cikgu Baru" };
     addBtn.innerText = addLabels[tab];
-    if (currentUser && currentUser.canEdit) addBtn.classList.remove("hidden");
+    if (canDo(tab, "add")) addBtn.classList.remove("hidden");
     else addBtn.classList.add("hidden");
     document.getElementById("searchBox").placeholder = searchPlaceholders[tab];
     renderList();
@@ -497,21 +507,15 @@ function renderDashboard() {
     </div>`;
   }
 
-  if (dashSettings.showQuickActions && currentUser && currentUser.canEdit) {
+  const canAddAny = canDo("Murid", "add") || canDo("Kelas", "add") || canDo("Guru", "add");
+  if (dashSettings.showQuickActions && canAddAny) {
     html += `<div class="th-card border rounded-2xl p-4 shadow-sm">
       <h3 class="font-bold text-sm th-text mb-3">Pintasan Pantas</h3>
       <div class="grid grid-cols-3 gap-2">
-        <button onclick="quickAdd('Murid')" class="bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Murid Baru</button>
-        <button onclick="quickAdd('Kelas')" class="bg-blue-500/10 text-blue-600 border border-blue-500/30 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Kelas Baru</button>
-        <button onclick="quickAdd('Guru')" class="bg-purple-500/10 text-purple-600 border border-purple-500/30 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Cikgu Baru</button>
+        ${canDo("Murid", "add") ? `<button onclick="quickAdd('Murid')" class="bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Murid Baru</button>` : ""}
+        ${canDo("Kelas", "add") ? `<button onclick="quickAdd('Kelas')" class="bg-blue-500/10 text-blue-600 border border-blue-500/30 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Kelas Baru</button>` : ""}
+        ${canDo("Guru", "add") ? `<button onclick="quickAdd('Guru')" class="bg-purple-500/10 text-purple-600 border border-purple-500/30 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-95 transition">+ Cikgu Baru</button>` : ""}
       </div>
-    </div>`;
-  }
-
-  if (!Object.values(dashSettings).some(Boolean)) {
-    html += `<div class="th-card border rounded-2xl p-8 text-center">
-      <p class="text-sm th-muted mb-3">Semua paparan Dashboard telah dimatikan.</p>
-      <button onclick="switchTab('Tetapan')" class="th-accent-bg text-xs font-semibold px-4 py-2 rounded-xl">Buka Tetapan</button>
     </div>`;
   }
 
@@ -520,7 +524,35 @@ function renderDashboard() {
 
 function quickAdd(targetTab) {
   switchTab(targetTab);
-  openModal();
+  openEditModal(null);
+}
+
+// Paparan Matrix Privilege untuk Admin dalam Tetapan
+let selectedPrivTab = "PV1";
+
+function setSelectedPrivTab(lvl) {
+  selectedPrivTab = lvl;
+  renderSettings();
+}
+
+function toggleMatrixPerm(lvl, mod, perm, checked) {
+  if (!privilegeMatrix || !privilegeMatrix[lvl]) return;
+  privilegeMatrix[lvl][mod][perm] = checked;
+}
+
+async function saveMatrixSettings() {
+  const btn = document.getElementById("saveMatrixBtn");
+  if (btn) { btn.innerText = "Menyimpan..."; btn.disabled = true; }
+  await fetch(API_URL, {
+    method: "POST",
+    body: JSON.stringify({
+      email: userEmail,
+      password: userPassword,
+      action: "saveMatrix",
+      matrix: privilegeMatrix
+    })
+  });
+  if (btn) { btn.innerText = "Tersimpan!"; setTimeout(() => { btn.innerText = "Simpan Kebenaran"; btn.disabled = false; }, 1500); }
 }
 
 function renderSettings() {
@@ -537,6 +569,51 @@ function renderSettings() {
     </button>`;
   }).join("");
 
+  let adminMatrixHtml = "";
+  if (currentUser && currentUser.isAdmin && privilegeMatrix) {
+    const levels = ["View", "PV1", "PV2", "PV3"];
+    const modules = ["Murid", "Kelas", "Guru"];
+    const perms = [
+      { key: "view", label: "View" },
+      { key: "add", label: "Add" },
+      { key: "edit", label: "Edit" },
+      { key: "remove", label: "Remove" }
+    ];
+
+    const lvlTabs = levels.map(l => `
+      <button onclick="setSelectedPrivTab('${l}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${selectedPrivTab === l ? 'th-accent-bg' : 'th-card-sub th-muted border th-border'}">${l}</button>
+    `).join("");
+
+    const rowsHtml = modules.map(mod => {
+      const mObj = (privilegeMatrix[selectedPrivTab] && privilegeMatrix[selectedPrivTab][mod]) || {};
+      const toggles = perms.map(p => `
+        <label class="flex flex-col items-center gap-1 cursor-pointer">
+          <span class="text-[10px] th-muted">${p.label}</span>
+          <input type="checkbox" ${mObj[p.key] ? "checked" : ""} onchange="toggleMatrixPerm('${selectedPrivTab}', '${mod}', '${p.key}', this.checked)" class="w-4 h-4 accent-blue-600 rounded">
+        </label>
+      `).join("");
+
+      return `<div class="flex items-center justify-between py-2.5 border-b th-border last:border-b-0">
+        <span class="text-sm font-semibold th-text">${mod}</span>
+        <div class="flex items-center gap-4">${toggles}</div>
+      </div>`;
+    }).join("");
+
+    adminMatrixHtml = `
+      <div class="th-card border rounded-2xl p-4 shadow-sm">
+        <div class="flex justify-between items-start gap-2 mb-3">
+          <div>
+            <h2 class="font-bold text-base th-text">Kawalan Privilege Staf (Admin)</h2>
+            <p class="text-xs th-muted">Tetapkan tahap kuasa pengguna dalam tab Guru atau laras kebenaran di bawah</p>
+          </div>
+        </div>
+        <div class="flex gap-1.5 mb-3">${lvlTabs}</div>
+        <div class="th-card-sub border th-border rounded-xl p-3">${rowsHtml}</div>
+        <button id="saveMatrixBtn" onclick="saveMatrixSettings()" class="mt-3 w-full th-accent-bg py-2.5 rounded-xl text-xs font-semibold">Simpan Kebenaran</button>
+      </div>
+    `;
+  }
+
   const togglesHtml = settingLabels.map(item => {
     const isOn = dashSettings[item.key];
     return `<div class="flex items-center justify-between py-3 border-b th-border last:border-b-0 gap-3">
@@ -552,6 +629,8 @@ function renderSettings() {
   }).join("");
 
   container.innerHTML = `
+    ${adminMatrixHtml}
+
     <div class="th-card border rounded-2xl p-4 shadow-sm">
       <h2 class="font-bold text-base th-text">Tema Aplikasi</h2>
       <p class="text-xs th-muted mb-3">Pilih warna tema mengikut keselesaan mata</p>
@@ -571,7 +650,7 @@ function renderSettings() {
 
     <div class="th-card border rounded-2xl p-4 shadow-sm flex justify-between items-center">
       <div>
-        <p class="text-sm font-semibold th-text">Log Keluar Akaun</p>
+        <p class="text-sm font-semibold th-text">Log Keluar Akaun (${currentUser ? currentUser.privilege : ""})</p>
         <p class="text-xs th-muted">${userEmail}</p>
       </div>
       <button onclick="logout()" class="bg-red-500/10 text-red-500 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold">Log Keluar</button>
@@ -600,42 +679,33 @@ function renderList() {
   renderFilterBar();
   const q = document.getElementById("searchBox").value.toLowerCase();
   const container = document.getElementById("listContainer");
-  const canEdit = currentUser && currentUser.canEdit;
 
   let items = db[currentTab].filter(item => Object.values(item).some(v => String(v).toLowerCase().includes(q)));
 
   if (currentTab === "Murid") {
     if (filterMode === "kelas") {
-      if (filterValue !== "ALL") {
-        items = items.filter(m => String(m["KelasID"] || "").toLowerCase() === filterValue.toLowerCase());
-      }
+      if (filterValue !== "ALL") items = items.filter(m => String(m["KelasID"] || "").toLowerCase() === filterValue.toLowerCase());
       items.sort((a, b) => String(a["KelasID"] || "").localeCompare(String(b["KelasID"] || "")) || String(a["Nama"] || "").localeCompare(String(b["Nama"] || "")));
     } else if (filterMode === "jantina") {
-      if (filterValue !== "ALL") {
-        items = items.filter(m => String(m["Jantina"] || "").toLowerCase() === filterValue.toLowerCase());
-      }
+      if (filterValue !== "ALL") items = items.filter(m => String(m["Jantina"] || "").toLowerCase() === filterValue.toLowerCase());
       items.sort((a, b) => String(a["Jantina"] || "").localeCompare(String(b["Jantina"] || "")) || String(a["Nama"] || "").localeCompare(String(b["Nama"] || "")));
     }
   } else if (currentTab === "Guru" && filterMode === "jawatan") {
-    if (filterValue !== "ALL") {
-      items = items.filter(g => String(g["Jawatan"] || "").trim().toLowerCase() === filterValue.toLowerCase());
-    }
+    if (filterValue !== "ALL") items = items.filter(g => String(g["Jawatan"] || "").trim().toLowerCase() === filterValue.toLowerCase());
     items.sort((a, b) => String(a["Jawatan"] || "").localeCompare(String(b["Jawatan"] || "")) || String(a["Nama"] || "").localeCompare(String(b["Nama"] || "")));
   }
 
   currentDisplayedItems = items;
 
   container.innerHTML = items.map((item, idx) => {
-    const clickAttr = canEdit ? `onclick="openModal(${idx})"` : "";
-    const cursorClass = canEdit ? "active:opacity-80 cursor-pointer" : "";
-
+    // Tekan kad -> Buka Mod View dahulu
     if (currentTab === "Murid") {
       const recId = item["MuridID"] || `M-${idx}`;
       const isRevealed = revealedIds.has(recId);
       const displayIC = isRevealed ? (item["No Kad Pengenalan"] || "-") : maskIC(item["No Kad Pengenalan"]);
       const displayTel = isRevealed ? (item["No Telefon"] || "-") : maskPhone(item["No Telefon"]);
 
-      return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass}">
+      return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer">
         <div class="flex justify-between items-start gap-2">
           <div>
             <span class="text-xs font-mono th-muted">${item["MuridID"] || ""}</span>
@@ -648,7 +718,7 @@ function renderList() {
             <p class="text-xs th-muted">IC: ${displayIC} &bull; ${item["Jantina"] || "-"}</p>
             <p class="text-xs th-muted mt-0.5">Tel: ${displayTel}</p>
           </div>
-          <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 active:scale-95 transition">
+          <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0">
             <span>${isRevealed ? "&#128584; Sembunyi" : "&#128065;&#65039; Lihat"}</span>
           </button>
         </div>
@@ -656,47 +726,114 @@ function renderList() {
     }
 
     if (currentTab === "Kelas") {
-      return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center">
+      return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer flex justify-between items-center">
         <div>
           <span class="text-xs font-mono th-muted">${item["KelasID"] || ""}</span>
           <h3 class="font-bold th-text">Kelas ${item["Nama Kelas"] || "-"}</h3>
           <p class="text-xs th-muted">Guru Kelas: ${item["Guru Kelas"] || "-"}</p>
         </div>
-        ${canEdit ? `<span class="text-xs th-accent-text font-semibold">Edit</span>` : ""}
+        <span class="text-xs th-muted">&rsaquo;</span>
       </div>`;
     }
 
     const recId = item["GuruID"] || `G-${idx}`;
     const isRevealed = revealedIds.has(recId);
     const displayTel = isRevealed ? (item["No Telefon"] || "Tiada No. Tel") : maskPhone(item["No Telefon"]);
-    const displayEmail = item["Alamat Email"]
-      ? (isRevealed ? item["Alamat Email"] : maskEmail(item["Alamat Email"]))
+    const displayEmail = item["Alamat Email"] ? (isRevealed ? item["Alamat Email"] : maskEmail(item["Alamat Email"])) : "";
+
+    const adminBadges = (currentUser && currentUser.isAdmin)
+      ? `${item["Privilege"] ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded th-accent-soft font-semibold">${item["Privilege"]}</span>` : ""}
+         ${item["Akses"] ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-500/15 text-emerald-500" : "bg-red-500/15 text-red-500"}">${item["Akses"]}</span>` : ""}`
       : "";
 
-    const accessBadge = (currentUser && currentUser.isAdmin && item["Akses"])
-      ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-500/15 text-emerald-500" : "bg-red-500/15 text-red-500"}">${item["Akses"]}</span>`
-      : "";
-
-    return `<div ${clickAttr} class="th-card p-4 rounded-xl shadow-sm border ${cursorClass} flex justify-between items-center gap-2">
+    return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer flex justify-between items-center gap-2">
       <div class="min-w-0">
-        <span class="text-xs font-mono th-muted">${item["GuruID"] || ""}</span>${accessBadge}
+        <span class="text-xs font-mono th-muted">${item["GuruID"] || ""}</span>${adminBadges}
         <h3 class="font-bold th-text truncate">${item["Nama"] || "-"}</h3>
         <p class="text-xs th-muted">${item["Jawatan"] || "-"} &bull; ${displayTel}</p>
         ${displayEmail ? `<p class="text-[11px] th-muted truncate mt-0.5">${displayEmail}</p>` : ""}
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold active:scale-95 transition">
-          ${isRevealed ? "&#128584;" : "&#128065;&#65039;"}
-        </button>
-        ${canEdit ? `<span class="text-xs th-accent-text font-semibold">Edit</span>` : ""}
-      </div>
+      <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">
+        ${isRevealed ? "&#128584;" : "&#128065;&#65039;"}
+      </button>
     </div>`;
   }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
 }
 
-function openModal(idx = null) {
-  if (!currentUser || !currentUser.canEdit) return;
+// MODAL 1: VIEW MODE DAHULU
+function openViewModal(idx) {
+  const item = currentDisplayedItems[idx];
+  if (!item) return;
+  selectedViewIdx = idx;
+
+  const titles = {
+    Murid: item["Nama"] || "Maklumat Murid",
+    Kelas: `Kelas ${item["Nama Kelas"] || "-"}`,
+    Guru: item["Nama"] || "Maklumat Staf"
+  };
+  document.getElementById("viewModalTitle").innerText = titles[currentTab];
+
+  // Ikon Edit & Remove di penjuru atas kanan (ikut tahap kuasa)
+  let actionIcons = "";
+  if (canDo(currentTab, "edit")) {
+    actionIcons += `<button type="button" onclick="switchViewToEdit()" title="Edit Rekod" class="th-accent-soft p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#9999;&#65039;</button>`;
+  }
+  if (canDo(currentTab, "remove")) {
+    actionIcons += `<button type="button" onclick="deleteCurrentRecord()" title="Padam Rekod" class="bg-red-500/15 text-red-500 p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#128465;&#65039;</button>`;
+  }
+  document.getElementById("viewModalActions").innerHTML = actionIcons;
+
+  const fields = getSchemas()[currentTab];
+  document.getElementById("viewModalBody").innerHTML = fields.map(f => {
+    const val = item[f] || "-";
+    return `<div class="th-card-sub border th-border rounded-xl px-3.5 py-2.5">
+      <p class="text-[11px] th-muted font-medium">${f}</p>
+      <p class="text-sm font-semibold th-text mt-0.5 break-words">${val}</p>
+    </div>`;
+  }).join("");
+
+  document.getElementById("viewModal").classList.remove("hidden");
+  document.getElementById("viewModal").classList.add("flex");
+}
+
+function closeViewModal() {
+  document.getElementById("viewModal").classList.add("hidden");
+  document.getElementById("viewModal").classList.remove("flex");
+}
+
+function switchViewToEdit() {
+  closeViewModal();
+  openEditModal(selectedViewIdx);
+}
+
+async function deleteCurrentRecord() {
+  const item = currentDisplayedItems[selectedViewIdx];
+  if (!item) return;
+  const label = item["Nama"] || item["Nama Kelas"] || item[keyFields[currentTab]];
+  if (!confirm(`Padam rekod "${label}" secara kekal?`)) return;
+
+  const payload = {
+    email: userEmail,
+    password: userPassword,
+    sheet: currentTab,
+    action: "remove",
+    keyField: keyFields[currentTab],
+    keyValue: item[keyFields[currentTab]]
+  };
+
+  closeViewModal();
+  document.getElementById("loading").classList.remove("hidden");
+  const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+  const data = await res.json();
+  if (data.status !== "success") alert(data.message || "Gagal memadam rekod.");
+  loadData();
+}
+
+// MODAL 2: ADD / EDIT FORM
+function openEditModal(idx = null) {
   const item = idx !== null ? currentDisplayedItems[idx] : null;
+  if (item && !canDo(currentTab, "edit")) return;
+  if (!item && !canDo(currentTab, "add")) return;
   editState = item;
 
   const modalTitles = {
@@ -710,6 +847,17 @@ function openModal(idx = null) {
   document.getElementById("recordForm").innerHTML = fields.map(f => {
     const isReadOnly = item && f === keyFields[currentTab];
     const val = item ? String(item[f] || "").replace(/"/g, "&quot;") : "";
+
+    if (f === "Privilege") {
+      const levels = ["View", "PV1", "PV2", "PV3", "Admin"];
+      return `<div>
+        <label class="block text-xs font-semibold th-muted mb-1">Tahap Kuasa (Privilege)</label>
+        <select name="Privilege" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
+          ${levels.map(l => `<option value="${l}" ${val === l ? "selected" : ""}>${l}</option>`).join("")}
+        </select>
+      </div>`;
+    }
+
     if (f === "Akses") {
       return `<div>
         <label class="block text-xs font-semibold th-muted mb-1">Akses Login</label>
@@ -719,16 +867,18 @@ function openModal(idx = null) {
         </select>
       </div>`;
     }
+
     return `<div>
       <label class="block text-xs font-semibold th-muted mb-1">${f}</label>
       <input name="${f}" value="${val}" ${isReadOnly ? "readonly class='w-full border th-input-readonly rounded-lg px-3 py-2 text-sm'" : "class='w-full border th-input rounded-lg px-3 py-2 text-sm'"}>
     </div>`;
   }).join("");
+
   document.getElementById("editModal").classList.remove("hidden");
   document.getElementById("editModal").classList.add("flex");
 }
 
-function closeModal() {
+function closeEditModal() {
   document.getElementById("editModal").classList.add("hidden");
   document.getElementById("editModal").classList.remove("flex");
 }
@@ -753,9 +903,14 @@ async function saveRecord(e) {
     record
   };
 
-  await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+  const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+  const data = await res.json();
   btn.innerText = "Simpan";
   btn.disabled = false;
-  closeModal();
+  if (data.status !== "success") {
+    alert(data.message || "Gagal menyimpan rekod.");
+    return;
+  }
+  closeEditModal();
   loadData();
 }
