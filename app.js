@@ -30,7 +30,11 @@ function parseMalaysianIC(rawIc) {
     const currentYY = new Date().getFullYear() % 100;
     const fullYear = yy <= currentYY ? 2000 + yy : 1900 + yy;
     const testDate = new Date(fullYear, mm - 1, dd);
-    if (testDate.getFullYear() === fullYear && testDate.getMonth() === mm - 1 && testDate.getDate() === dd) {
+    if (
+      testDate.getFullYear() === fullYear &&
+      testDate.getMonth() === mm - 1 &&
+      testDate.getDate() === dd
+    ) {
       dob = `${String(dd).padStart(2, "0")}/${String(mm).padStart(2, "0")}/${fullYear}`;
     }
   }
@@ -969,22 +973,28 @@ function setSelectedPrivTab(lvl) {
 
 function toggleMatrixPerm(lvl, mod, perm, checked) {
   if (!privilegeMatrix || !privilegeMatrix[lvl]) return;
+  if (!privilegeMatrix[lvl][mod]) privilegeMatrix[lvl][mod] = {};
   privilegeMatrix[lvl][mod][perm] = checked;
 }
 
 async function saveMatrixSettings() {
   const btn = document.getElementById("saveMatrixBtn");
   if (btn) { btn.innerText = "Menyimpan..."; btn.disabled = true; }
-  await fetch(API_URL, {
-    method: "POST",
-    body: JSON.stringify({
-      email: userEmail,
-      password: userPassword,
-      action: "saveMatrix",
-      matrix: privilegeMatrix
-    })
-  });
-  if (btn) { btn.innerText = "Tersimpan!"; setTimeout(() => { btn.innerText = "Simpan Kebenaran"; btn.disabled = false; }, 1500); }
+  try {
+    await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        email: userEmail,
+        password: userPassword,
+        action: "saveMatrix",
+        matrix: privilegeMatrix
+      })
+    });
+    if (btn) { btn.innerText = "Tersimpan!"; setTimeout(() => { btn.innerText = "Simpan Kebenaran"; btn.disabled = false; }, 1500); }
+  } catch (err) {
+    alert("Ralat sambungan semasa menyimpan kebenaran.");
+    if (btn) { btn.innerText = "Simpan Kebenaran"; btn.disabled = false; }
+  }
 }
 
 function renderSettings() {
@@ -1581,10 +1591,15 @@ async function deleteCurrentRecord() {
 
   closeViewModal();
   document.getElementById("loading").classList.remove("hidden");
-  const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
-  const data = await res.json();
-  if (data.status !== "success") alert(data.message || "Gagal memadam rekod.");
-  loadData();
+  try {
+    const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (data.status !== "success") alert(data.message || "Gagal memadam rekod.");
+    loadData();
+  } catch (err) {
+    document.getElementById("loading").classList.add("hidden");
+    alert("Ralat sambungan semasa memadam rekod.");
+  }
 }
 
 function openEditModal(idx = null) {
@@ -1670,49 +1685,59 @@ async function saveRecord(e) {
   btn.innerText = "Menyimpan...";
   btn.disabled = true;
 
-  const targetSheet = editState ? editState.sheet : currentTab;
-  const existingItem = editState ? editState.item : null;
+  try {
+    const targetSheet = editState ? editState.sheet : currentTab;
+    const existingItem = editState ? editState.item : null;
 
-  const formData = new FormData(e.target);
-  let record = {};
-  formData.forEach((v, k) => record[k] = v);
+    const formData = new FormData(e.target);
+    let record = {};
+    formData.forEach((v, k) => record[k] = v);
 
-  if (targetSheet === "Murid" && record["No Kad Pengenalan"]) {
-    const parsed = parseMalaysianIC(record["No Kad Pengenalan"]);
-    record["No Kad Pengenalan"] = parsed.formattedIc;
-    if (parsed.dob && !String(record["Tarikh Lahir"] || "").trim()) {
-      record["Tarikh Lahir"] = parsed.dob;
+    if (targetSheet === "Murid" && record["No Kad Pengenalan"] !== undefined) {
+      const parsed = parseMalaysianIC(record["No Kad Pengenalan"]);
+      const oldIcDigits = existingItem ? String(existingItem["No Kad Pengenalan"] || "").replace(/\D/g, "") : "";
+      const newIcDigits = String(record["No Kad Pengenalan"] || "").replace(/\D/g, "");
+      const icChanged = newIcDigits && newIcDigits !== oldIcDigits;
+
+      record["No Kad Pengenalan"] = parsed.formattedIc;
+      if (parsed.dob && (icChanged || !String(record["Tarikh Lahir"] || "").trim())) {
+        record["Tarikh Lahir"] = parsed.dob;
+      }
     }
-  }
 
-  if (!existingItem && !String(record[keyFields[targetSheet]] || "").trim()) {
-    record[keyFields[targetSheet]] = generateUniqueId(targetSheet);
-  }
+    if (!existingItem && !String(record[keyFields[targetSheet]] || "").trim()) {
+      record[keyFields[targetSheet]] = generateUniqueId(targetSheet);
+    }
 
-  if (existingItem) {
-    ["Foto", "Foto Kad OKU", "Foto IC"].forEach(pf => {
-      if (existingItem[pf]) record[pf] = existingItem[pf];
-    });
-  }
+    if (existingItem) {
+      ["Foto", "Foto Kad OKU", "Foto IC"].forEach(pf => {
+        if (existingItem[pf]) record[pf] = existingItem[pf];
+      });
+    }
 
-  const payload = {
-    email: userEmail,
-    password: userPassword,
-    sheet: targetSheet,
-    action: existingItem ? "edit" : "add",
-    keyField: keyFields[targetSheet],
-    keyValue: existingItem ? existingItem[keyFields[targetSheet]] : "",
-    record
-  };
+    const payload = {
+      email: userEmail,
+      password: userPassword,
+      sheet: targetSheet,
+      action: existingItem ? "edit" : "add",
+      keyField: keyFields[targetSheet],
+      keyValue: existingItem ? existingItem[keyFields[targetSheet]] : "",
+      record
+    };
 
-  const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
-  const data = await res.json();
-  btn.innerText = "Simpan";
-  btn.disabled = false;
-  if (data.status !== "success") {
-    alert(data.message || "Gagal menyimpan rekod.");
-    return;
+    const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+    const data = await res.json();
+    btn.innerText = "Simpan";
+    btn.disabled = false;
+    if (data.status !== "success") {
+      alert(data.message || "Gagal menyimpan rekod.");
+      return;
+    }
+    closeEditModal();
+    loadData();
+  } catch (err) {
+    btn.innerText = "Simpan";
+    btn.disabled = false;
+    alert("Ralat sambungan semasa menyimpan rekod.");
   }
-  closeEditModal();
-  loadData();
 }
