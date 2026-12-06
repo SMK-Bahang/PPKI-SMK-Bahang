@@ -12,8 +12,61 @@ let lastSyncTime = null;
 let activeCallRawNumber = "";
 let activePhotoFieldTarget = "Foto";
 
-// Status kad yang dibuka masking-nya
 let revealedIds = new Set();
+
+// Ekstrak Tarikh Lahir (DD/MM/YYYY), Format IC (YYMMDD-PB-XXXX) & Jantina daripada No Kad Pengenalan
+function parseMalaysianIC(rawIc) {
+  const digits = String(rawIc || "").replace(/\D/g, "");
+  if (digits.length < 6) {
+    return { formattedIc: String(rawIc || "").trim(), dob: "", jantina: "" };
+  }
+
+  const yy = parseInt(digits.slice(0, 2), 10);
+  const mm = parseInt(digits.slice(2, 4), 10);
+  const dd = parseInt(digits.slice(4, 6), 10);
+
+  let dob = "";
+  if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+    const currentYY = new Date().getFullYear() % 100;
+    const fullYear = yy <= currentYY ? 2000 + yy : 1900 + yy;
+    const testDate = new Date(fullYear, mm - 1, dd);
+    if (testDate.getFullYear() === fullYear && testDate.getMonth() === mm - 1 && testDate.getDate() === dd) {
+      dob = `${String(dd).padStart(2, "0")}/${String(mm).padStart(2, "0")}/${fullYear}`;
+    }
+  }
+
+  let jantina = "";
+  if (digits.length === 12) {
+    const lastDigit = parseInt(digits.slice(-1), 10);
+    jantina = lastDigit % 2 === 1 ? "LELAKI" : "PEREMPUAN";
+  }
+
+  const formattedIc = digits.length === 12
+    ? `${digits.slice(0, 6)}-${digits.slice(6, 8)}-${digits.slice(8, 12)}`
+    : String(rawIc || "").trim();
+
+  return { formattedIc, dob, jantina };
+}
+
+// Auto-isi Tarikh Lahir & Jantina dalam Borang Murid apabila No Kad Pengenalan dimasukkan
+function handleIcInputAutoFill(inputEl) {
+  if (!inputEl || !inputEl.form) return;
+  const parsed = parseMalaysianIC(inputEl.value);
+
+  const dobInput = inputEl.form.querySelector('[name="Tarikh Lahir"]');
+  if (dobInput && parsed.dob) {
+    dobInput.value = parsed.dob;
+  }
+
+  const digits = String(inputEl.value || "").replace(/\D/g, "");
+  if (digits.length === 12) {
+    inputEl.value = parsed.formattedIc;
+    const jantinaInput = inputEl.form.querySelector('[name="Jantina"]');
+    if (jantinaInput && !String(jantinaInput.value || "").trim() && parsed.jantina) {
+      jantinaInput.value = parsed.jantina;
+    }
+  }
+}
 
 function maskIC(val) {
   const s = String(val || "").trim();
@@ -51,7 +104,6 @@ function toggleReveal(e, id) {
   renderList();
 }
 
-// Paparan Gambar Pengenalan & Dokumen (Potret / Kad + Boleh Klik untuk Besarkan)
 function getAvatarHtml(photoUrl, sizeClass = "w-14 h-16", roundedClass = "rounded-xl", zoomMeta = null, emptyLabel = "Tiada Gambar") {
   let url = String(photoUrl || "").trim();
   if (url.includes("drive.google.com/thumbnail") && url.includes("sz=")) {
@@ -104,7 +156,6 @@ function closePhotoLightbox() {
   document.getElementById("lightboxImg").src = "";
 }
 
-// Mampat Gambar & Muat Naik ke Google Drive (Foto / Foto Kad OKU / Foto IC)
 function triggerPhotoPicker(photoField = "Foto") {
   activePhotoFieldTarget = photoField;
   const input = document.getElementById("hiddenPhotoInput");
@@ -210,7 +261,6 @@ async function handlePhotoSelected(event) {
   }
 }
 
-// Semakan & Format Nombor Telefon untuk Panggilan Biasa & WhatsApp
 function hasValidPhone(raw) {
   const s = String(raw || "").trim();
   if (!s || s === "-" || s.toLowerCase().includes("tiada")) return false;
@@ -265,7 +315,6 @@ function copyCallNumber() {
   setTimeout(closeCallModal, 700);
 }
 
-// Semakan Kebenaran Mengikut Tab & Tahap Privilege
 function canDo(tabName, actionType) {
   if (!currentUser) return false;
   if (currentUser.isAdmin) return true;
@@ -274,7 +323,6 @@ function canDo(tabName, actionType) {
   return Boolean(tabPerms[actionType]);
 }
 
-// Pengurusan Saiz Tulisan (3 Tahap: Kecil / Sederhana / Besar)
 const fontSizes = [
   { id: "normal", label: "Kecil", desc: "Saiz standard (100%)", sampleClass: "text-xs" },
   { id: "medium", label: "Sederhana", desc: "Lebih jelas (+15%)", sampleClass: "text-sm" },
@@ -291,7 +339,6 @@ function applyFontSize(sizeId) {
 
 applyFontSize(currentFontSize);
 
-// Pengurusan Tema (Dark Mode sebagai default semua pengguna)
 const themes = [
   { id: "dark", name: "Dark Mode (Default)", desc: "Gelap mesra mata & jimat bateri", color: "#0f172a", swatch: "bg-slate-900" },
   { id: "default", name: "Biru Cerah (Light)", desc: "Tema rasmi biru cerah", color: "#1e40af", swatch: "bg-blue-700" },
@@ -371,7 +418,6 @@ function getSchemas() {
   };
 }
 
-// Auto-generate ID Unik (Incremental dari data sedia ada)
 function generateUniqueId(sheetName) {
   const prefixes = { Murid: "M", Kelas: "K", Guru: "G" };
   const prefix = prefixes[sheetName] || "ID";
@@ -401,13 +447,11 @@ function generateUniqueId(sheetName) {
   return candidate;
 }
 
-// Semak sama ada nilai medan kosong atau "-"
 function isEmptyFieldValue(val) {
   const s = String(val ?? "").trim();
   return s === "" || s === "-";
 }
 
-// Helper Carian Hubungan Murid <-> Kelas <-> Guru
 function normStr(val) {
   return String(val || "").trim().toLowerCase();
 }
@@ -685,7 +729,6 @@ function switchTab(tab) {
   currentTab = tab;
   revealedIds.clear();
 
-  // Murid default ke Kelas (dropdown), Guru & Kelas default ke Semua
   if (tab === "Murid") {
     filterMode = "kelas";
     filterValue = getDefaultFilterVal("Murid", "kelas");
@@ -917,7 +960,6 @@ function quickAdd(targetTab) {
   openEditModal(null);
 }
 
-// Paparan Matrix Privilege untuk Admin dalam Tetapan
 let selectedPrivTab = "PV1";
 
 function setSelectedPrivTab(lvl) {
@@ -1215,7 +1257,6 @@ function renderList() {
   }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
 }
 
-// MODAL 1: VIEW MODE DENGAN GAMBAR PENGENALAN & DOKUMEN (KAD OKU / IC)
 function openViewModal(idx) {
   const item = currentDisplayedItems[idx];
   if (!item) return;
@@ -1287,7 +1328,6 @@ function renderEntityModal(type, item) {
 
   let bodyHtml = "";
 
-  // Bahagian Gambar Pengenalan Wajah Besar (Murid dan Guru)
   if (type === "Murid" || type === "Guru") {
     const hasPhoto = Boolean(String(item["Foto"] || "").trim());
     const subLabel = type === "Murid"
@@ -1321,7 +1361,6 @@ function renderEntityModal(type, item) {
     const isKeyCol = f === keyFields[type];
     const rawVal = item[f];
 
-    // Sembunyikan medan jika tiada nilai (kecuali ID utama)
     if (!isKeyCol && isEmptyFieldValue(rawVal)) {
       return "";
     }
@@ -1394,7 +1433,6 @@ function renderEntityModal(type, item) {
       </div>`;
     }
 
-    // Bahagian Salinan Dokumen Murid (Foto Kad OKU & Foto IC)
     const hasOkuPhoto = Boolean(String(item["Foto Kad OKU"] || "").trim());
     const hasIcPhoto = Boolean(String(item["Foto IC"] || "").trim());
     const canEditMurid = canDo("Murid", "edit");
@@ -1549,7 +1587,6 @@ async function deleteCurrentRecord() {
   loadData();
 }
 
-// MODAL 2: ADD / EDIT FORM
 function openEditModal(idx = null) {
   const item = idx !== null ? currentDisplayedItems[idx] : null;
   openEditModalRecord(currentTab, item);
@@ -1598,6 +1635,20 @@ function openEditModalRecord(targetTab, item = null) {
       </div>`;
     }
 
+    if (targetTab === "Murid" && f === "No Kad Pengenalan") {
+      return `<div>
+        <label class="block text-xs font-semibold th-muted mb-1">${f} <span class="text-[10px] opacity-75">(Auto-jana Tarikh Lahir)</span></label>
+        <input name="${f}" value="${val}" placeholder="Contoh: 090617-12-1673" oninput="handleIcInputAutoFill(this)" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
+      </div>`;
+    }
+
+    if (targetTab === "Murid" && f === "Tarikh Lahir") {
+      return `<div>
+        <label class="block text-xs font-semibold th-muted mb-1">${f} <span class="text-[10px] opacity-75">(DD/MM/YYYY)</span></label>
+        <input name="${f}" value="${val}" placeholder="DD/MM/YYYY" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
+      </div>`;
+    }
+
     return `<div>
       <label class="block text-xs font-semibold th-muted mb-1">${f}${!item && isKeyField ? ' <span class="text-[10px] opacity-75">(Auto)</span>' : ""}</label>
       <input name="${f}" value="${val}" ${isReadOnly ? "readonly class='w-full border th-input-readonly rounded-lg px-3 py-2 text-sm'" : "class='w-full border th-input rounded-lg px-3 py-2 text-sm'"}>
@@ -1626,12 +1677,20 @@ async function saveRecord(e) {
   let record = {};
   formData.forEach((v, k) => record[k] = v);
 
+  if (targetSheet === "Murid" && record["No Kad Pengenalan"]) {
+    const parsed = parseMalaysianIC(record["No Kad Pengenalan"]);
+    record["No Kad Pengenalan"] = parsed.formattedIc;
+    if (parsed.dob && !String(record["Tarikh Lahir"] || "").trim()) {
+      record["Tarikh Lahir"] = parsed.dob;
+    }
+  }
+
   if (!existingItem && !String(record[keyFields[targetSheet]] || "").trim()) {
     record[keyFields[targetSheet]] = generateUniqueId(targetSheet);
   }
 
   if (existingItem) {
-    ALLOWED_PHOTO_FIELDS.forEach(pf => {
+    ["Foto", "Foto Kad OKU", "Foto IC"].forEach(pf => {
       if (existingItem[pf]) record[pf] = existingItem[pf];
     });
   }
