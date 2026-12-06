@@ -6,7 +6,7 @@ let privilegeMatrix = null;
 let currentTab = "Dashboard";
 let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
-let selectedViewTarget = null; // { type: 'Murid'|'Kelas'|'Guru', item: Object }
+let selectedViewTarget = null;
 let viewHistory = [];
 let lastSyncTime = null;
 
@@ -50,6 +50,23 @@ function canDo(tabName, actionType) {
   const tabPerms = perms[tabName] || { view: true, add: false, edit: false, remove: false };
   return Boolean(tabPerms[actionType]);
 }
+
+// Pengurusan Saiz Tulisan (3 Tahap: Kecil / Sederhana / Besar)
+const fontSizes = [
+  { id: "normal", label: "Kecil", desc: "Saiz standard (100%)", sampleClass: "text-xs" },
+  { id: "medium", label: "Sederhana", desc: "Lebih jelas (+15%)", sampleClass: "text-sm" },
+  { id: "large",  label: "Besar", desc: "Sangat jelas (+30%)", sampleClass: "text-base" }
+];
+let currentFontSize = localStorage.getItem("ppki_font_size") || "normal";
+
+function applyFontSize(sizeId) {
+  currentFontSize = sizeId;
+  document.documentElement.setAttribute("data-font", sizeId);
+  localStorage.setItem("ppki_font_size", sizeId);
+  if (currentTab === "Tetapan") renderSettings();
+}
+
+applyFontSize(currentFontSize);
 
 // Pengurusan Tema (Dark Mode sebagai default semua pengguna)
 const themes = [
@@ -596,6 +613,15 @@ async function saveMatrixSettings() {
 function renderSettings() {
   const container = document.getElementById("view-Tetapan");
 
+  const fontCardsHtml = fontSizes.map(f => {
+    const active = currentFontSize === f.id;
+    return `<button onclick="applyFontSize('${f.id}')" class="p-3 rounded-xl border text-center transition ${active ? 'th-accent-soft border-current ring-1 ring-current' : 'th-card-sub th-border'}">
+      <p class="${f.sampleClass} font-extrabold">Aa</p>
+      <p class="text-xs font-bold mt-1">${f.label}</p>
+      <p class="text-[10px] opacity-75 mt-0.5">${f.desc}</p>
+    </button>`;
+  }).join("");
+
   const themeCardsHtml = themes.map(t => {
     const active = currentTheme === t.id;
     return `<button onclick="applyTheme('${t.id}')" class="flex items-center gap-3 p-3 rounded-xl border text-left transition ${active ? 'th-accent-soft border-current ring-1 ring-current' : 'th-card-sub th-border'}">
@@ -667,6 +693,12 @@ function renderSettings() {
   }).join("");
 
   container.innerHTML = `
+    <div class="th-card border rounded-2xl p-4 shadow-sm">
+      <h2 class="font-bold text-base th-text">Saiz Tulisan (Font Size)</h2>
+      <p class="text-xs th-muted mb-3">Laraskan saiz teks mengikut keselesaan penglihatan</p>
+      <div class="grid grid-cols-3 gap-2">${fontCardsHtml}</div>
+    </div>
+
     ${adminMatrixHtml}
 
     <div class="th-card border rounded-2xl p-4 shadow-sm">
@@ -852,7 +884,6 @@ function renderEntityModal(type, item) {
   let bodyHtml = fields.map(f => {
     const val = item[f] || "-";
 
-    // 1. Dalam Kad Murid: pautkan KelasID ke Kad Kelas
     if (type === "Murid" && f === "KelasID") {
       const kelasObj = findKelasForMurid(item);
       if (kelasObj) {
@@ -868,7 +899,6 @@ function renderEntityModal(type, item) {
       }
     }
 
-    // 2. Dalam Kad Kelas: pautkan Guru Kelas ke Kad Guru
     if (type === "Kelas" && f === "Guru Kelas") {
       const guruObj = findGuruForKelas(item);
       if (guruObj) {
@@ -890,7 +920,6 @@ function renderEntityModal(type, item) {
     </div>`;
   }).join("");
 
-  // Tambahan pautan silang di bahagian bawah kad
   if (type === "Murid") {
     const kelasObj = findKelasForMurid(item);
     const guruObj = kelasObj ? findGuruForKelas(kelasObj) : null;
