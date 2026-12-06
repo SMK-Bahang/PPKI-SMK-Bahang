@@ -324,6 +324,7 @@ const settingLabels = [
 ];
 
 const keyFields = { Murid: "MuridID", Kelas: "KelasID", Guru: "GuruID" };
+const kelasGuruLinkFields = ["Guru Kelas", "GKVS PASTRI", "GKVS OPT", "GKAV", "GDKKV"];
 const searchPlaceholders = {
   Murid: "Cari nama murid, No. IC, kelas...",
   Kelas: "Cari nama kelas, kemahiran atau guru kelas...",
@@ -390,6 +391,12 @@ function normStr(val) {
   return String(val || "").trim().toLowerCase();
 }
 
+function findGuruByNameOrId(rawRef) {
+  const ref = normStr(rawRef);
+  if (!ref) return null;
+  return db.Guru.find(g => normStr(g["GuruID"]) === ref || normStr(g["Nama"]) === ref) || null;
+}
+
 function findKelasForMurid(murid) {
   const ref = normStr(murid["KelasID"]);
   if (!ref) return null;
@@ -397,9 +404,7 @@ function findKelasForMurid(murid) {
 }
 
 function findGuruForKelas(kelas) {
-  const ref = normStr(kelas["Guru Kelas"]);
-  if (!ref) return null;
-  return db.Guru.find(g => normStr(g["GuruID"]) === ref || normStr(g["Nama"]) === ref) || null;
+  return findGuruByNameOrId(kelas["Guru Kelas"]);
 }
 
 function findMuridInKelas(kelas) {
@@ -415,8 +420,19 @@ function findKelasForGuru(guru) {
   const gId = normStr(guru["GuruID"]);
   const gName = normStr(guru["Nama"]);
   return db.Kelas.filter(k => {
-    const kGuru = normStr(k["Guru Kelas"]);
-    return kGuru && (kGuru === gId || kGuru === gName);
+    return kelasGuruLinkFields.some(field => {
+      const val = normStr(k[field]);
+      return val && (val === gId || val === gName);
+    });
+  });
+}
+
+function getGuruRolesInKelas(guru, kelas) {
+  const gId = normStr(guru["GuruID"]);
+  const gName = normStr(guru["Nama"]);
+  return kelasGuruLinkFields.filter(field => {
+    const val = normStr(kelas[field]);
+    return val && (val === gId || val === gName);
   });
 }
 
@@ -1297,16 +1313,16 @@ function renderEntityModal(type, item) {
       }
     }
 
-    if (type === "Kelas" && f === "Guru Kelas") {
-      const guruObj = findGuruForKelas(item);
+    if (type === "Kelas" && kelasGuruLinkFields.includes(f)) {
+      const guruObj = findGuruByNameOrId(val);
       if (guruObj) {
         const gId = escAttr(guruObj["GuruID"] || "");
         const gName = guruObj["Nama"] || val;
-        return `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
+        return `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
             ${getAvatarHtml(guruObj["Foto"], "w-10 h-11", "rounded-lg")}
             <div class="min-w-0">
-              <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
+              <p class="text-[11px] opacity-80 font-medium">${f}</p>
               <p class="text-sm font-bold mt-0.5 truncate">${gName}</p>
             </div>
           </div>
@@ -1368,10 +1384,11 @@ function renderEntityModal(type, item) {
       const kelasChips = kelasList.map(k => {
         const kId = escAttr(k["KelasID"] || "");
         const count = findMuridInKelas(k).length;
+        const roles = getGuruRolesInKelas(item, k).join(" • ");
         return `<div onclick="navigateToEntity('Kelas', '${kId}')" class="th-accent-soft border border-current/25 rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
           <div>
             <p class="text-xs font-bold">${k["Nama Kelas"] || "-"}</p>
-            <p class="text-[10px] opacity-80">${count} murid berdaftar</p>
+            <p class="text-[10px] opacity-80">${roles} &bull; ${count} murid berdaftar</p>
           </div>
           <span class="text-[11px] font-bold">Lihat Kelas &rarr;</span>
         </div>`;
@@ -1394,7 +1411,7 @@ function renderEntityModal(type, item) {
 
       bodyHtml += `<div class="th-card-sub border th-border rounded-xl p-3 mt-2 space-y-2.5">
         <div>
-          <p class="text-xs font-bold th-text mb-1.5">Kelas Seliaan (${kelasList.length})</p>
+          <p class="text-xs font-bold th-text mb-1.5">Kelas &amp; Peranan Berkaitan (${kelasList.length})</p>
           <div class="space-y-1.5">${kelasChips}</div>
         </div>
         ${allMuridGuru.length ? `<div>
