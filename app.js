@@ -77,16 +77,20 @@ function getAvatarHtml(photoUrl, sizeClass = "w-14 h-16", roundedClass = "rounde
 function openPhotoLightbox(e, url, name, sub) {
   if (e) e.stopPropagation();
   if (!url) return;
+  const lb = document.getElementById("photoLightbox");
+  if (!lb) return;
   document.getElementById("lightboxImg").src = url;
   document.getElementById("lightboxName").innerText = name || "Gambar Pengenalan";
   document.getElementById("lightboxSub").innerText = sub || "";
-  document.getElementById("photoLightbox").classList.remove("hidden");
-  document.getElementById("photoLightbox").classList.add("flex");
+  lb.classList.remove("hidden");
+  lb.classList.add("flex");
 }
 
 function closePhotoLightbox() {
-  document.getElementById("photoLightbox").classList.add("hidden");
-  document.getElementById("photoLightbox").classList.remove("flex");
+  const lb = document.getElementById("photoLightbox");
+  if (!lb) return;
+  lb.classList.add("hidden");
+  lb.classList.remove("flex");
   document.getElementById("lightboxImg").src = "";
 }
 
@@ -293,7 +297,7 @@ function cycleTheme() {
 
 applyTheme(currentTheme);
 
-let filterMode = "kelas";
+let filterMode = "all";
 let filterValue = "ALL";
 let currentDisplayedItems = [];
 
@@ -373,7 +377,10 @@ function findKelasForGuru(guru) {
   });
 }
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
 if (userEmail && userPassword) {
   autoLoginSavedSession();
 }
@@ -390,6 +397,7 @@ setInterval(() => {
 
 function showLoginError(msg) {
   const err = document.getElementById("loginErr");
+  if (!err) return;
   err.innerText = msg;
   err.classList.remove("hidden");
 }
@@ -413,7 +421,8 @@ async function autoLoginSavedSession() {
   } else {
     localStorage.removeItem("ppki_email");
     localStorage.removeItem("ppki_pass");
-    document.getElementById("emailInput").value = userEmail;
+    const emailBox = document.getElementById("emailInput");
+    if (emailBox) emailBox.value = userEmail;
   }
 }
 
@@ -536,40 +545,45 @@ async function createPasswordStep(e) {
 async function loadData() {
   const syncBtn = document.getElementById("syncBtn");
   if (syncBtn) syncBtn.innerHTML = `<span class="animate-spin inline-block">&#8635;</span> <span>Syncing...</span>`;
-  document.getElementById("loading").classList.remove("hidden");
+  const loadingEl = document.getElementById("loading");
+  if (loadingEl) loadingEl.classList.remove("hidden");
 
   try {
     const res = await fetch(`${API_URL}?action=data&email=${encodeURIComponent(userEmail)}&password=${encodeURIComponent(userPassword)}`);
     const data = await res.json();
-    document.getElementById("loading").classList.add("hidden");
+    if (loadingEl) loadingEl.classList.add("hidden");
     if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Sync</span>`;
     if (data.status !== "success") return false;
     currentUser = data.user;
     privilegeMatrix = data.matrix || null;
-    db = { Murid: data.murid, Kelas: data.kelas, Guru: data.guru };
+    db = {
+      Murid: Array.isArray(data.murid) ? data.murid : [],
+      Kelas: Array.isArray(data.kelas) ? data.kelas : [],
+      Guru: Array.isArray(data.guru) ? data.guru : []
+    };
     lastSyncTime = Date.now();
     const el = document.getElementById("lastSyncText");
     if (el) el.innerText = "Last sync: Just now";
     renderCurrentView();
     return true;
   } catch (e) {
-    document.getElementById("loading").classList.add("hidden");
+    if (loadingEl) loadingEl.classList.add("hidden");
     if (syncBtn) syncBtn.innerHTML = `<span>&#8635;</span> <span>Sync</span>`;
     return false;
   }
 }
 
 function getKelasOptions() {
-  const kelasSet = new Set(db.Kelas.map(k => (k["Nama Kelas"] || "").trim()).filter(Boolean));
+  const kelasSet = new Set(db.Kelas.map(k => String(k["Nama Kelas"] || "").trim()).filter(Boolean));
   db.Murid.forEach(m => {
-    const k = (m["KelasID"] || "").trim();
+    const k = String(m["KelasID"] || "").trim();
     if (k) kelasSet.add(k);
   });
   return Array.from(kelasSet);
 }
 
 function getJawatanOptions() {
-  const jawatanSet = new Set(db.Guru.map(g => (g["Jawatan"] || "").trim()).filter(Boolean));
+  const jawatanSet = new Set(db.Guru.map(g => String(g["Jawatan"] || "").trim()).filter(Boolean));
   return Array.from(jawatanSet);
 }
 
@@ -591,6 +605,7 @@ function switchTab(tab) {
   currentTab = tab;
   revealedIds.clear();
 
+  // Default kategori utama paling besar dahulu (Kelas -> Jawatan -> Semua di hujung)
   if (tab === "Murid") {
     filterMode = "kelas";
     filterValue = getDefaultFilterVal("Murid", "kelas");
@@ -605,7 +620,10 @@ function switchTab(tab) {
   document.querySelectorAll(".tab-btn").forEach(b => {
     b.className = "tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center";
   });
-  document.getElementById(`tab-${tab}`).className = "tab-btn th-accent-text font-bold text-xs py-1 px-2 flex flex-col items-center";
+  const activeTabBtn = document.getElementById(`tab-${tab}`);
+  if (activeTabBtn) {
+    activeTabBtn.className = "tab-btn th-accent-text font-bold text-xs py-1 px-2 flex flex-col items-center";
+  }
 
   document.getElementById("view-Dashboard").classList.add("hidden");
   document.getElementById("view-List").classList.add("hidden");
@@ -640,8 +658,9 @@ function setFilterValue(val) {
   renderList();
 }
 
-function renderFilterBar(totalCount = null) {
+function renderFilterBar() {
   const bar = document.getElementById("filterBar");
+  if (!bar) return;
   if (currentTab === "Kelas") {
     bar.innerHTML = "";
     return;
@@ -651,77 +670,41 @@ function renderFilterBar(totalCount = null) {
     ? "th-accent-bg px-3 py-1 rounded-full text-xs font-semibold shadow-sm"
     : "th-card th-muted border px-3 py-1 rounded-full text-xs font-medium";
 
-  const countBadgeHtml = totalCount !== null
-    ? `<span class="text-xs th-muted font-semibold shrink-0 px-1">${totalCount} rekod</span>`
-    : "";
+  const subPillClass = (active) => active
+    ? "th-accent-soft border th-border px-2.5 py-1 rounded-lg text-xs font-bold"
+    : "th-card th-muted border px-2.5 py-1 rounded-lg text-xs";
 
   if (currentTab === "Murid") {
     let html = `<div class="flex items-center gap-1.5 overflow-x-auto pb-1">
       <span class="text-[11px] th-muted font-semibold mr-1">Sort:</span>
-      <button onclick="setFilterMode('kelas')" class="${pillClass(filterMode === 'kelas')}">Kelas</button>
-      <button onclick="setFilterMode('jantina')" class="${pillClass(filterMode === 'jantina')}">Jantina</button>
-      <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
+      <button type="button" onclick="setFilterMode('kelas')" class="${pillClass(filterMode === 'kelas')}">Kelas</button>
+      <button type="button" onclick="setFilterMode('jantina')" class="${pillClass(filterMode === 'jantina')}">Jantina</button>
+      <button type="button" onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
     </div>`;
 
     if (filterMode === "kelas") {
       const kelasList = [...getKelasOptions(), "ALL"];
-      const optionsHtml = kelasList.map(k => {
-        const label = k === "ALL" ? "Semua Kelas" : k;
-        const selected = filterValue === k ? "selected" : "";
-        return `<option value="${escAttr(k)}" ${selected}>${label}</option>`;
-      }).join("");
-
-      html += `<div class="flex items-center justify-between gap-2 pt-0.5">
-        <div class="relative flex-1">
-          <select onchange="setFilterValue(this.value)" class="w-full appearance-none border th-input rounded-xl pl-3.5 pr-9 py-2 text-xs font-bold shadow-sm focus:outline-none">
-            ${optionsHtml}
-          </select>
-          <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 th-muted text-xs">&#9662;</span>
-        </div>
-        ${countBadgeHtml}
+      html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+        ${kelasList.map(k => `<button type="button" onclick="setFilterValue('${escAttr(k)}')" class="${subPillClass(filterValue === k)}">${k === "ALL" ? "Semua Kelas" : k}</button>`).join("")}
       </div>`;
     } else if (filterMode === "jantina") {
       const jantinaList = ["Lelaki", "Perempuan", "ALL"];
-      const optionsHtml = jantinaList.map(j => {
-        const label = j === "ALL" ? "Semua Jantina" : j;
-        const selected = filterValue === j ? "selected" : "";
-        return `<option value="${j}" ${selected}>${label}</option>`;
-      }).join("");
-
-      html += `<div class="flex items-center justify-between gap-2 pt-0.5">
-        <div class="relative flex-1">
-          <select onchange="setFilterValue(this.value)" class="w-full appearance-none border th-input rounded-xl pl-3.5 pr-9 py-2 text-xs font-bold shadow-sm focus:outline-none">
-            ${optionsHtml}
-          </select>
-          <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 th-muted text-xs">&#9662;</span>
-        </div>
-        ${countBadgeHtml}
+      html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+        ${jantinaList.map(j => `<button type="button" onclick="setFilterValue('${j}')" class="${subPillClass(filterValue === j)}">${j === "ALL" ? "Semua Jantina" : j}</button>`).join("")}
       </div>`;
     }
     bar.innerHTML = html;
   } else if (currentTab === "Guru") {
     let html = `<div class="flex items-center gap-1.5 overflow-x-auto pb-1">
       <span class="text-[11px] th-muted font-semibold mr-1">Sort:</span>
-      <button onclick="setFilterMode('jawatan')" class="${pillClass(filterMode === 'jawatan')}">Jawatan</button>
-      <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
+      <button type="button" onclick="setFilterMode('jawatan')" class="${pillClass(filterMode === 'jawatan')}">Jawatan</button>
+      <button type="button" onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
     </div>`;
 
     if (filterMode === "jawatan") {
       const jawatanList = [...getJawatanOptions(), "ALL"];
-      const optionsHtml = jawatanList.map(j => {
-        const label = j === "ALL" ? "Semua Jawatan" : j;
-        const selected = filterValue === j ? "selected" : "";
-        return `<option value="${escAttr(j)}" ${selected}>${label}</option>`;
-      }).join("");
-
-      html += `<div class="flex items-center justify-between gap-2 pt-0.5">
-        <div class="relative flex-1">
-          <select onchange="setFilterValue(this.value)" class="w-full appearance-none border th-input rounded-xl pl-3.5 pr-9 py-2 text-xs font-bold shadow-sm focus:outline-none">
-            ${optionsHtml}
-          </select>
-          <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 th-muted text-xs">&#9662;</span>
-        </div>
-        ${countBadgeHtml}
+      html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+        ${jawatanList.map(j => `<button type="button" onclick="setFilterValue('${escAttr(j)}')" class="${subPillClass(filterValue === j)}">${j === "ALL" ? "Semua Jawatan" : j}</button>`).join("")}
       </div>`;
     }
     bar.innerHTML = html;
@@ -736,6 +719,7 @@ function renderCurrentView() {
 
 function renderDashboard() {
   const container = document.getElementById("view-Dashboard");
+  if (!container) return;
   const totalMurid = db.Murid.length;
   const totalKelas = db.Kelas.length;
   const totalGuru = db.Guru.length;
@@ -847,4 +831,657 @@ function renderDashboard() {
 
 function quickAdd(targetTab) {
   switchTab(targetTab);
-  openEdit
+  openEditModal(null);
+}
+
+// Paparan Matrix Privilege untuk Admin dalam Tetapan
+let selectedPrivTab = "PV1";
+
+function setSelectedPrivTab(lvl) {
+  selectedPrivTab = lvl;
+  renderSettings();
+}
+
+function toggleMatrixPerm(lvl, mod, perm, checked) {
+  if (!privilegeMatrix || !privilegeMatrix[lvl]) return;
+  privilegeMatrix[lvl][mod][perm] = checked;
+}
+
+async function saveMatrixSettings() {
+  const btn = document.getElementById("saveMatrixBtn");
+  if (btn) { btn.innerText = "Menyimpan..."; btn.disabled = true; }
+  await fetch(API_URL, {
+    method: "POST",
+    body: JSON.stringify({
+      email: userEmail,
+      password: userPassword,
+      action: "saveMatrix",
+      matrix: privilegeMatrix
+    })
+  });
+  if (btn) { btn.innerText = "Tersimpan!"; setTimeout(() => { btn.innerText = "Simpan Kebenaran"; btn.disabled = false; }, 1500); }
+}
+
+function renderSettings() {
+  const container = document.getElementById("view-Tetapan");
+  if (!container) return;
+
+  const fontCardsHtml = fontSizes.map(f => {
+    const active = currentFontSize === f.id;
+    return `<button onclick="applyFontSize('${f.id}')" class="p-3 rounded-xl border text-center transition ${active ? 'th-accent-soft border-current ring-1 ring-current' : 'th-card-sub th-border'}">
+      <p class="${f.sampleClass} font-extrabold">Aa</p>
+      <p class="text-xs font-bold mt-1">${f.label}</p>
+      <p class="text-[10px] opacity-75 mt-0.5">${f.desc}</p>
+    </button>`;
+  }).join("");
+
+  const themeCardsHtml = themes.map(t => {
+    const active = currentTheme === t.id;
+    return `<button onclick="applyTheme('${t.id}')" class="flex items-center gap-3 p-3 rounded-xl border text-left transition ${active ? 'th-accent-soft border-current ring-1 ring-current' : 'th-card-sub th-border'}">
+      <span class="w-6 h-6 rounded-full ${t.swatch} shrink-0 border border-white/40 shadow-sm"></span>
+      <div class="min-w-0">
+        <p class="text-xs font-bold truncate">${t.name}</p>
+        <p class="text-[10px] opacity-75 truncate">${t.desc}</p>
+      </div>
+    </button>`;
+  }).join("");
+
+  let adminMatrixHtml = "";
+  if (currentUser && currentUser.isAdmin && privilegeMatrix) {
+    const levels = ["View", "PV1", "PV2", "PV3"];
+    const modules = ["Murid", "Kelas", "Guru"];
+    const perms = [
+      { key: "view", label: "View" },
+      { key: "add", label: "Add" },
+      { key: "edit", label: "Edit" },
+      { key: "remove", label: "Remove" }
+    ];
+
+    const lvlTabs = levels.map(l => `
+      <button onclick="setSelectedPrivTab('${l}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${selectedPrivTab === l ? 'th-accent-bg' : 'th-card-sub th-muted border th-border'}">${l}</button>
+    `).join("");
+
+    const rowsHtml = modules.map(mod => {
+      const mObj = (privilegeMatrix[selectedPrivTab] && privilegeMatrix[selectedPrivTab][mod]) || {};
+      const toggles = perms.map(p => `
+        <label class="flex flex-col items-center gap-1 cursor-pointer">
+          <span class="text-[10px] th-muted">${p.label}</span>
+          <input type="checkbox" ${mObj[p.key] ? "checked" : ""} onchange="toggleMatrixPerm('${selectedPrivTab}', '${mod}', '${p.key}', this.checked)" class="w-4 h-4 accent-blue-600 rounded">
+        </label>
+      `).join("");
+
+      return `<div class="flex items-center justify-between py-2.5 border-b th-border last:border-b-0">
+        <span class="text-sm font-semibold th-text">${mod}</span>
+        <div class="flex items-center gap-4">${toggles}</div>
+      </div>`;
+    }).join("");
+
+    adminMatrixHtml = `
+      <div class="th-card border rounded-2xl p-4 shadow-sm">
+        <div class="flex justify-between items-start gap-2 mb-3">
+          <div>
+            <h2 class="font-bold text-base th-text">Kawalan Privilege Staf (Admin)</h2>
+            <p class="text-xs th-muted">Tetapkan tahap kuasa pengguna dalam tab Guru atau laras kebenaran di bawah</p>
+          </div>
+        </div>
+        <div class="flex gap-1.5 mb-3">${lvlTabs}</div>
+        <div class="th-card-sub border th-border rounded-xl p-3">${rowsHtml}</div>
+        <button id="saveMatrixBtn" onclick="saveMatrixSettings()" class="mt-3 w-full th-accent-bg py-2.5 rounded-xl text-xs font-semibold">Simpan Kebenaran</button>
+      </div>
+    `;
+  }
+
+  const togglesHtml = settingLabels.map(item => {
+    const isOn = dashSettings[item.key];
+    return `<div class="flex items-center justify-between py-3 border-b th-border last:border-b-0 gap-3">
+      <div>
+        <p class="text-sm font-semibold th-text">${item.title}</p>
+        <p class="text-xs th-muted">${item.desc}</p>
+      </div>
+      <label class="relative inline-flex items-center cursor-pointer shrink-0">
+        <input type="checkbox" class="sr-only peer" ${isOn ? "checked" : ""} onchange="toggleSetting('${item.key}', this.checked)">
+        <div class="w-11 h-6 bg-slate-400/50 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+      </label>
+    </div>`;
+  }).join("");
+
+  container.innerHTML = `
+    <div class="th-card border rounded-2xl p-4 shadow-sm">
+      <h2 class="font-bold text-base th-text">Saiz Tulisan (Font Size)</h2>
+      <p class="text-xs th-muted mb-3">Laraskan saiz teks mengikut keselesaan penglihatan</p>
+      <div class="grid grid-cols-3 gap-2">${fontCardsHtml}</div>
+    </div>
+
+    ${adminMatrixHtml}
+
+    <div class="th-card border rounded-2xl p-4 shadow-sm">
+      <h2 class="font-bold text-base th-text">Tema Aplikasi</h2>
+      <p class="text-xs th-muted mb-3">Pilih warna tema mengikut keselesaan mata</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${themeCardsHtml}</div>
+    </div>
+
+    <div class="th-card border rounded-2xl p-4 shadow-sm">
+      <div class="flex justify-between items-center mb-2">
+        <div>
+          <h2 class="font-bold text-base th-text">Tetapan Paparan Dashboard</h2>
+          <p class="text-xs th-muted">Pilih maklumat yang ingin dipaparkan pada halaman utama</p>
+        </div>
+        <button onclick="resetSettings()" class="text-xs th-accent-text font-semibold">Set Semula</button>
+      </div>
+      <div class="mt-3">${togglesHtml}</div>
+    </div>
+
+    <div class="th-card border rounded-2xl p-4 shadow-sm flex justify-between items-center">
+      <div>
+        <p class="text-sm font-semibold th-text">Log Keluar Akaun (${currentUser ? currentUser.privilege : ""})</p>
+        <p class="text-xs th-muted">${userEmail}</p>
+      </div>
+      <button onclick="logout()" class="bg-red-500/10 text-red-500 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold">Log Keluar</button>
+    </div>
+  `;
+}
+
+function toggleSetting(key, value) {
+  dashSettings[key] = value;
+  localStorage.setItem("ppki_dash_settings", JSON.stringify(dashSettings));
+}
+
+function resetSettings() {
+  dashSettings = Object.assign({}, defaultSettings);
+  localStorage.setItem("ppki_dash_settings", JSON.stringify(dashSettings));
+  renderSettings();
+}
+
+function logout() {
+  localStorage.removeItem("ppki_email");
+  localStorage.removeItem("ppki_pass");
+  location.reload();
+}
+
+function escAttr(str) {
+  return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;");
+}
+
+function renderList() {
+  renderFilterBar();
+  const searchEl = document.getElementById("searchBox");
+  const q = searchEl ? searchEl.value.toLowerCase() : "";
+  const container = document.getElementById("listContainer");
+  if (!container) return;
+
+  let items = (db[currentTab] || []).filter(item => Object.values(item).some(v => String(v).toLowerCase().includes(q)));
+
+  if (currentTab === "Murid") {
+    if (filterMode === "kelas") {
+      if (filterValue !== "ALL") items = items.filter(m => String(m["KelasID"] || "").toLowerCase() === filterValue.toLowerCase());
+      items.sort((a, b) => String(a["KelasID"] || "").localeCompare(String(b["KelasID"] || "")) || String(a["Nama"] || "").localeCompare(String(b["Nama"] || "")));
+    } else if (filterMode === "jantina") {
+      if (filterValue !== "ALL") items = items.filter(m => String(m["Jantina"] || "").toLowerCase() === filterValue.toLowerCase());
+      items.sort((a, b) => String(a["Jantina"] || "").localeCompare(String(b["Jantina"] || "")) || String(a["Nama"] || "").localeCompare(String(b["Nama"] || "")));
+    }
+  } else if (currentTab === "Guru" && filterMode === "jawatan") {
+    if (filterValue !== "ALL") items = items.filter(g => String(g["Jawatan"] || "").trim().toLowerCase() === filterValue.toLowerCase());
+    items.sort((a, b) => String(a["Jawatan"] || "").localeCompare(String(b["Jawatan"] || "")) || String(a["Nama"] || "").localeCompare(String(b["Nama"] || "")));
+  }
+
+  currentDisplayedItems = items;
+
+  container.innerHTML = items.map((item, idx) => {
+    if (currentTab === "Murid") {
+      const recId = item["MuridID"] || `M-${idx}`;
+      const isRevealed = revealedIds.has(recId);
+      const rawPhone = item["No Telefon"] || "";
+      const displayIC = isRevealed ? (item["No Kad Pengenalan"] || "-") : maskIC(item["No Kad Pengenalan"]);
+      const displayTel = isRevealed ? (rawPhone || "-") : maskPhone(rawPhone);
+      const avatarHtml = getAvatarHtml(item["Foto"], "w-14 h-16", "rounded-xl", {
+        name: item["Nama"] || "-",
+        sub: `${item["MuridID"] || ""} • ${item["KelasID"] || "-"}`
+      });
+      const callBtnHtml = hasValidPhone(rawPhone)
+        ? `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "Waris Murid")}', '${escAttr(rawPhone)}')" class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 active:scale-95 transition">
+            <span>&#128222; Call</span>
+          </button>`
+        : "";
+
+      return `<div onclick="openViewModal(${idx})" class="th-card p-3.5 rounded-xl shadow-sm border active:opacity-85 cursor-pointer flex items-center gap-3">
+        ${avatarHtml}
+        <div class="flex-1 min-w-0">
+          <div class="flex justify-between items-start gap-2">
+            <div class="min-w-0">
+              <span class="text-xs font-mono th-muted">${item["MuridID"] || ""}</span>
+              <h3 class="font-bold th-text truncate">${item["Nama"] || "-"}</h3>
+            </div>
+            <span class="th-accent-soft text-xs font-semibold px-2 py-0.5 rounded shrink-0">${item["KelasID"] || "-"}</span>
+          </div>
+          <div class="flex justify-between items-end mt-1.5 gap-2">
+            <div class="min-w-0">
+              <p class="text-xs th-muted">IC: ${displayIC} &bull; ${item["Jantina"] || "-"}</p>
+              <p class="text-xs th-muted mt-0.5">Tel: ${displayTel}</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${callBtnHtml}
+              <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1">
+                <span>${isRevealed ? "&#128584; Sembunyi" : "&#128065;&#65039; Lihat"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    if (currentTab === "Kelas") {
+      return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer flex justify-between items-center">
+        <div>
+          <span class="text-xs font-mono th-muted">${item["KelasID"] || ""}</span>
+          <h3 class="font-bold th-text">${item["Nama Kelas"] || "-"}</h3>
+          <p class="text-xs th-muted">Guru Kelas: ${item["Guru Kelas"] || "-"}</p>
+        </div>
+        <span class="text-xs th-muted">&rsaquo;</span>
+      </div>`;
+    }
+
+    const recId = item["GuruID"] || `G-${idx}`;
+    const isRevealed = revealedIds.has(recId);
+    const rawPhone = item["No Telefon"] || "";
+    const displayTel = isRevealed ? (rawPhone || "Tiada No. Tel") : maskPhone(rawPhone);
+    const displayEmail = item["Alamat Email"] ? (isRevealed ? item["Alamat Email"] : maskEmail(item["Alamat Email"])) : "";
+    const avatarHtml = getAvatarHtml(item["Foto"], "w-14 h-16", "rounded-xl", {
+      name: item["Nama"] || "-",
+      sub: `${item["GuruID"] || ""} • ${item["Jawatan"] || "-"}`
+    });
+
+    const callBtnHtml = hasValidPhone(rawPhone)
+      ? `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "Guru")}', '${escAttr(rawPhone)}')" class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 active:scale-95 transition">
+          <span>&#128222; Call</span>
+        </button>`
+      : "";
+
+    const privBadge = (currentUser && currentUser.canManagePriv && item["Privilege"])
+      ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded th-accent-soft font-semibold">${item["Privilege"]}</span>`
+      : "";
+    const accessBadge = (currentUser && currentUser.isAdmin && item["Akses"])
+      ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-500/15 text-emerald-500" : "bg-red-500/15 text-red-500"}">${item["Akses"]}</span>`
+      : "";
+
+    return `<div onclick="openViewModal(${idx})" class="th-card p-3.5 rounded-xl shadow-sm border active:opacity-85 cursor-pointer flex items-center gap-3">
+      ${avatarHtml}
+      <div class="flex-1 min-w-0 flex justify-between items-center gap-2">
+        <div class="min-w-0">
+          <span class="text-xs font-mono th-muted">${item["GuruID"] || ""}</span>${privBadge}${accessBadge}
+          <h3 class="font-bold th-text truncate">${item["Nama"] || "-"}</h3>
+          <p class="text-xs th-muted">${item["Jawatan"] || "-"} &bull; ${displayTel}</p>
+          ${displayEmail ? `<p class="text-[11px] th-muted truncate mt-0.5">${displayEmail}</p>` : ""}
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          ${callBtnHtml}
+          <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold">
+            ${isRevealed ? "&#128584;" : "&#128065;&#65039;"}
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
+}
+
+// MODAL 1: VIEW MODE DENGAN GAMBAR PENGENALAN BESAR & BOLEH ZOOM
+function openViewModal(idx) {
+  const item = currentDisplayedItems[idx];
+  if (!item) return;
+  viewHistory = [];
+  renderEntityModal(currentTab, item);
+}
+
+function navigateToEntity(type, keyVal) {
+  const keyCol = keyFields[type];
+  const target = db[type].find(r => normStr(r[keyCol]) === normStr(keyVal));
+  if (!target) return;
+  if (selectedViewTarget) {
+    viewHistory.push(selectedViewTarget);
+  }
+  renderEntityModal(type, target);
+}
+
+function goBackViewModal() {
+  if (viewHistory.length === 0) return;
+  const prev = viewHistory.pop();
+  renderEntityModal(prev.type, prev.item);
+}
+
+function renderEntityModal(type, item) {
+  selectedViewTarget = { type, item };
+
+  const titles = {
+    Murid: item["Nama"] || "Maklumat Murid",
+    Kelas: item["Nama Kelas"] || "Maklumat Kelas",
+    Guru: item["Nama"] || "Maklumat Staf"
+  };
+
+  const titleEl = document.getElementById("viewModalTitle");
+  if (viewHistory.length > 0) {
+    titleEl.innerHTML = `<button type="button" onclick="goBackViewModal()" class="th-accent-text text-sm font-bold mr-2 inline-flex items-center">&larr; Kembali</button><span>${titles[type]}</span>`;
+  } else {
+    titleEl.innerText = titles[type];
+  }
+
+  let actionIcons = "";
+  if ((type === "Murid" || type === "Guru") && hasValidPhone(item["No Telefon"])) {
+    actionIcons += `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "")}', '${escAttr(item["No Telefon"])}')" title="Hubungi" class="bg-emerald-600/15 text-emerald-500 px-2.5 py-2 rounded-xl text-xs font-bold active:scale-95 transition">&#128222; Call</button>`;
+  }
+  if (canDo(type, "edit")) {
+    actionIcons += `<button type="button" onclick="switchViewToEdit()" title="Edit Rekod" class="th-accent-soft p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#9999;&#65039;</button>`;
+  }
+  if (canDo(type, "remove")) {
+    actionIcons += `<button type="button" onclick="deleteCurrentRecord()" title="Padam Rekod" class="bg-red-500/15 text-red-500 p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#128465;&#65039;</button>`;
+  }
+  actionIcons += `<button type="button" onclick="closeViewModal()" title="Tutup" class="th-card-sub border th-border th-muted hover:th-text p-2 rounded-xl text-sm font-bold active:scale-95 transition leading-none">&#10005;</button>`;
+
+  document.getElementById("viewModalActions").innerHTML = actionIcons;
+
+  let bodyHtml = "";
+
+  // Bahagian Gambar Pengenalan Wajah Besar (Murid dan Guru)
+  if (type === "Murid" || type === "Guru") {
+    const hasPhoto = Boolean(String(item["Foto"] || "").trim());
+    const subLabel = type === "Murid"
+      ? `${item["MuridID"] || ""} • Kelas: ${item["KelasID"] || "-"}`
+      : `${item["GuruID"] || ""} • ${item["Jawatan"] || "-"}`;
+
+    const photoLarge = getAvatarHtml(item["Foto"], "w-40 h-44", "rounded-2xl", {
+      name: item["Nama"] || "-",
+      sub: subLabel
+    });
+
+    const uploadBtnHtml = canDo(type, "edit")
+      ? `<button type="button" id="uploadPhotoBtn" onclick="triggerPhotoPicker()" class="th-accent-soft border border-current/25 px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition">
+          <span>&#128247;</span> <span>${hasPhoto ? "Tukar Gambar" : "Muat Naik Gambar"}</span>
+        </button>`
+      : "";
+
+    bodyHtml += `<div class="flex flex-col items-center justify-center py-2 pb-3 border-b th-border gap-2">
+      ${photoLarge}
+      <div class="text-center">
+        <p class="font-bold text-base th-text leading-tight">${item["Nama"] || "-"}</p>
+        <p class="text-xs th-muted mt-0.5">${subLabel}</p>
+      </div>
+      ${uploadBtnHtml}
+      <input type="file" id="hiddenPhotoInput" accept="image/*" class="hidden" onchange="handlePhotoSelected(event)">
+    </div>`;
+  }
+
+  const fields = getSchemas()[type];
+  bodyHtml += fields.map(f => {
+    const val = item[f] || "-";
+
+    if (f === "No Telefon" && hasValidPhone(val)) {
+      return `<div onclick="openCallOptions(event, '${escAttr(item["Nama"] || "")}', '${escAttr(val)}')" class="th-card-sub border th-border rounded-xl px-3.5 py-2.5 flex justify-between items-center cursor-pointer active:opacity-80">
+        <div>
+          <p class="text-[11px] th-muted font-medium">${f}</p>
+          <p class="text-sm font-semibold th-text mt-0.5 break-words">${val}</p>
+        </div>
+        <span class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-xs font-bold shrink-0">&#128222; Call</span>
+      </div>`;
+    }
+
+    if (type === "Murid" && f === "KelasID") {
+      const kelasObj = findKelasForMurid(item);
+      if (kelasObj) {
+        const kId = escAttr(kelasObj["KelasID"] || "");
+        const kName = kelasObj["Nama Kelas"] || val;
+        return `<div onclick="navigateToEntity('Kelas', '${kId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
+          <div>
+            <p class="text-[11px] opacity-80 font-medium">Kelas</p>
+            <p class="text-sm font-bold mt-0.5">${kName}</p>
+          </div>
+          <span class="text-xs font-bold">Lihat Kelas &rarr;</span>
+        </div>`;
+      }
+    }
+
+    if (type === "Kelas" && f === "Guru Kelas") {
+      const guruObj = findGuruForKelas(item);
+      if (guruObj) {
+        const gId = escAttr(guruObj["GuruID"] || "");
+        const gName = guruObj["Nama"] || val;
+        return `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${getAvatarHtml(guruObj["Foto"], "w-10 h-11", "rounded-lg")}
+            <div class="min-w-0">
+              <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
+              <p class="text-sm font-bold mt-0.5 truncate">${gName}</p>
+            </div>
+          </div>
+          <span class="text-xs font-bold shrink-0">Lihat Guru &rarr;</span>
+        </div>`;
+      }
+    }
+
+    return `<div class="th-card-sub border th-border rounded-xl px-3.5 py-2.5">
+      <p class="text-[11px] th-muted font-medium">${f}</p>
+      <p class="text-sm font-semibold th-text mt-0.5 break-words">${val}</p>
+    </div>`;
+  }).join("");
+
+  if (type === "Murid") {
+    const kelasObj = findKelasForMurid(item);
+    const guruObj = kelasObj ? findGuruForKelas(kelasObj) : null;
+    if (guruObj) {
+      const gId = escAttr(guruObj["GuruID"] || "");
+      bodyHtml += `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
+        <div class="flex items-center gap-2.5 min-w-0">
+          ${getAvatarHtml(guruObj["Foto"], "w-10 h-11", "rounded-lg")}
+          <div class="min-w-0">
+            <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
+            <p class="text-sm font-bold mt-0.5 truncate">${guruObj["Nama"] || "-"}</p>
+          </div>
+        </div>
+        <span class="text-xs font-bold shrink-0">Lihat Guru &rarr;</span>
+      </div>`;
+    }
+  } else if (type === "Kelas") {
+    const muridList = findMuridInKelas(item);
+    const muridRows = muridList.length
+      ? muridList.map((m, i) => {
+          const mId = escAttr(m["MuridID"] || "");
+          return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80 gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${getAvatarHtml(m["Foto"], "w-10 h-11", "rounded-lg", { name: m["Nama"] || "-", sub: `${m["MuridID"] || ""} • ${m["KelasID"] || "-"}` })}
+              <div class="min-w-0">
+                <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
+                <p class="text-[10px] th-muted">${m["Jantina"] || "-"}</p>
+              </div>
+            </div>
+            <span class="text-[11px] th-accent-text font-semibold shrink-0">Profil &rsaquo;</span>
+          </div>`;
+        }).join("")
+      : `<p class="text-xs th-muted">Tiada murid berdaftar dalam kelas ini.</p>`;
+
+    bodyHtml += `<div class="th-card-sub border th-border rounded-xl p-3 mt-2">
+      <div class="flex justify-between items-center mb-2">
+        <p class="text-xs font-bold th-text">Senarai Murid (${muridList.length})</p>
+        <span class="text-[10px] th-muted">Tekan gambar untuk besarkan</span>
+      </div>
+      <div class="space-y-1.5 max-h-64 overflow-y-auto">${muridRows}</div>
+    </div>`;
+  } else if (type === "Guru") {
+    const kelasList = findKelasForGuru(item);
+    if (kelasList.length > 0) {
+      const kelasChips = kelasList.map(k => {
+        const kId = escAttr(k["KelasID"] || "");
+        const count = findMuridInKelas(k).length;
+        return `<div onclick="navigateToEntity('Kelas', '${kId}')" class="th-accent-soft border border-current/25 rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
+          <div>
+            <p class="text-xs font-bold">${k["Nama Kelas"] || "-"}</p>
+            <p class="text-[10px] opacity-80">${count} murid berdaftar</p>
+          </div>
+          <span class="text-[11px] font-bold">Lihat Kelas &rarr;</span>
+        </div>`;
+      }).join("");
+
+      const allMuridGuru = kelasList.flatMap(k => findMuridInKelas(k));
+      const muridChips = allMuridGuru.map((m, i) => {
+        const mId = escAttr(m["MuridID"] || "");
+        return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80 gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${getAvatarHtml(m["Foto"], "w-10 h-11", "rounded-lg", { name: m["Nama"] || "-", sub: `${m["MuridID"] || ""} • ${m["KelasID"] || "-"}` })}
+            <div class="min-w-0">
+              <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
+              <p class="text-[10px] th-muted">${m["KelasID"] || "-"} &bull; ${m["Jantina"] || "-"}</p>
+            </div>
+          </div>
+          <span class="text-[11px] th-accent-text font-semibold shrink-0">Profil &rsaquo;</span>
+        </div>`;
+      }).join("");
+
+      bodyHtml += `<div class="th-card-sub border th-border rounded-xl p-3 mt-2 space-y-2.5">
+        <div>
+          <p class="text-xs font-bold th-text mb-1.5">Kelas Seliaan (${kelasList.length})</p>
+          <div class="space-y-1.5">${kelasChips}</div>
+        </div>
+        ${allMuridGuru.length ? `<div>
+          <p class="text-xs font-bold th-text mb-1.5">Murid Seliaan (${allMuridGuru.length})</p>
+          <div class="space-y-1.5 max-h-56 overflow-y-auto">${muridChips}</div>
+        </div>` : ""}
+      </div>`;
+    }
+  }
+
+  document.getElementById("viewModalBody").innerHTML = bodyHtml;
+  document.getElementById("viewModal").classList.remove("hidden");
+  document.getElementById("viewModal").classList.add("flex");
+}
+
+function closeViewModal() {
+  viewHistory = [];
+  selectedViewTarget = null;
+  document.getElementById("viewModal").classList.add("hidden");
+  document.getElementById("viewModal").classList.remove("flex");
+}
+
+function switchViewToEdit() {
+  if (!selectedViewTarget) return;
+  const { type, item } = selectedViewTarget;
+  closeViewModal();
+  openEditModalRecord(type, item);
+}
+
+async function deleteCurrentRecord() {
+  if (!selectedViewTarget) return;
+  const { type, item } = selectedViewTarget;
+  const label = item["Nama"] || item["Nama Kelas"] || item[keyFields[type]];
+  if (!confirm(`Padam rekod "${label}" secara kekal?`)) return;
+
+  const payload = {
+    email: userEmail,
+    password: userPassword,
+    sheet: type,
+    action: "remove",
+    keyField: keyFields[type],
+    keyValue: item[keyFields[type]]
+  };
+
+  closeViewModal();
+  document.getElementById("loading").classList.remove("hidden");
+  const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+  const data = await res.json();
+  if (data.status !== "success") alert(data.message || "Gagal memadam rekod.");
+  loadData();
+}
+
+// MODAL 2: ADD / EDIT FORM
+function openEditModal(idx = null) {
+  const item = idx !== null ? currentDisplayedItems[idx] : null;
+  openEditModalRecord(currentTab, item);
+}
+
+function openEditModalRecord(targetTab, item = null) {
+  if (item && !canDo(targetTab, "edit")) return;
+  if (!item && !canDo(targetTab, "add")) return;
+  editState = { sheet: targetTab, item };
+
+  const modalTitles = {
+    Murid: item ? "Edit Maklumat Murid" : "Tambah Murid Baru",
+    Kelas: item ? "Edit Maklumat Kelas" : "Tambah Kelas Baru",
+    Guru: item ? "Edit Maklumat Cikgu" : "Tambah Cikgu Baru"
+  };
+  document.getElementById("modalTitle").innerText = modalTitles[targetTab];
+
+  const fields = getSchemas()[targetTab];
+  document.getElementById("recordForm").innerHTML = fields.map(f => {
+    const isReadOnly = item && f === keyFields[targetTab];
+    const val = item ? String(item[f] || "").replace(/"/g, "&quot;") : "";
+
+    if (f === "Privilege") {
+      const levels = (currentUser && currentUser.isAdmin)
+        ? ["View", "PV1", "PV2", "PV3", "Admin"]
+        : ["View", "PV1", "PV2", "PV3"];
+      return `<div>
+        <label class="block text-xs font-semibold th-muted mb-1">Tahap Kuasa (Privilege)</label>
+        <select name="Privilege" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
+          ${levels.map(l => `<option value="${l}" ${val === l ? "selected" : ""}>${l}</option>`).join("")}
+        </select>
+      </div>`;
+    }
+
+    if (f === "Akses") {
+      return `<div>
+        <label class="block text-xs font-semibold th-muted mb-1">Akses Login</label>
+        <select name="Akses" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
+          <option value="Allowed" ${val === "Allowed" ? "selected" : ""}>Allowed</option>
+          <option value="Blocked" ${val !== "Allowed" ? "selected" : ""}>Blocked</option>
+        </select>
+      </div>`;
+    }
+
+    return `<div>
+      <label class="block text-xs font-semibold th-muted mb-1">${f}</label>
+      <input name="${f}" value="${val}" ${isReadOnly ? "readonly class='w-full border th-input-readonly rounded-lg px-3 py-2 text-sm'" : "class='w-full border th-input rounded-lg px-3 py-2 text-sm'"}>
+    </div>`;
+  }).join("");
+
+  document.getElementById("editModal").classList.remove("hidden");
+  document.getElementById("editModal").classList.add("flex");
+}
+
+function closeEditModal() {
+  document.getElementById("editModal").classList.add("hidden");
+  document.getElementById("editModal").classList.remove("flex");
+}
+
+async function saveRecord(e) {
+  e.preventDefault();
+  const btn = document.getElementById("saveBtn");
+  btn.innerText = "Menyimpan...";
+  btn.disabled = true;
+
+  const targetSheet = editState ? editState.sheet : currentTab;
+  const existingItem = editState ? editState.item : null;
+
+  const formData = new FormData(e.target);
+  let record = {};
+  formData.forEach((v, k) => record[k] = v);
+
+  if (existingItem && existingItem["Foto"]) {
+    record["Foto"] = existingItem["Foto"];
+  }
+
+  const payload = {
+    email: userEmail,
+    password: userPassword,
+    sheet: targetSheet,
+    action: existingItem ? "edit" : "add",
+    keyField: keyFields[targetSheet],
+    keyValue: existingItem ? existingItem[keyFields[targetSheet]] : "",
+    record
+  };
+
+  const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+  const data = await res.json();
+  btn.innerText = "Simpan";
+  btn.disabled = false;
+  if (data.status !== "success") {
+    alert(data.message || "Gagal menyimpan rekod.");
+    return;
+  }
+  closeEditModal();
+  loadData();
+}
