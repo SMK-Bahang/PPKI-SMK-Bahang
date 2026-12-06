@@ -225,6 +225,29 @@
     </div>
   </div>
 
+  <!-- Modal 3: Pilihan Panggilan (Phone / WhatsApp) -->
+  <div id="callModal" onclick="if(event.target===this) closeCallModal()" class="fixed inset-0 bg-black/65 hidden items-end sm:items-center justify-center p-4 z-50">
+    <div class="th-card border rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+      <div class="text-center mb-4">
+        <p class="text-xs th-muted font-medium">Hubungi</p>
+        <h3 id="callModalName" class="font-bold text-base th-text mt-0.5 truncate">-</h3>
+        <p id="callModalNumber" class="text-sm font-mono th-accent-text font-semibold mt-1">-</p>
+      </div>
+      <div class="space-y-2.5">
+        <a id="callPhoneLink" href="#" onclick="closeCallModal()" class="w-full bg-blue-600 hover:bg-blue-500 text-white py-3 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+          <span>&#128222;</span> <span>Panggilan Telefon Biasa</span>
+        </a>
+        <a id="callWaLink" href="#" target="_blank" rel="noopener" onclick="closeCallModal()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-3 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+          <span>&#128172;</span> <span>WhatsApp (Chat / Call)</span>
+        </a>
+        <button type="button" onclick="copyCallNumber()" id="copyPhoneBtn" class="w-full th-card-sub border th-border th-text py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition">
+          <span>&#128203;</span> <span>Salin Nombor Telefon</span>
+        </button>
+      </div>
+      <button type="button" onclick="closeCallModal()" class="mt-4 w-full py-2 text-xs th-muted font-semibold">Batal</button>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>
