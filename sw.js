@@ -1,4 +1,4 @@
-const CACHE_NAME = "ppki-smk-bahang-v9";
+const CACHE_NAME = "ppki-smk-bahang-v10";
 const ASSETS = [
   "./",
   "./index.html",
@@ -10,7 +10,15 @@ const ASSETS = [
 self.addEventListener("install", event => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then(async cache => {
+      for (const asset of ASSETS) {
+        try {
+          await cache.add(asset);
+        } catch (err) {
+          // Abaikan jika aset tertentu tiada supaya service worker tetap terpasang
+        }
+      }
+    })
   );
 });
 
