@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ms" data-theme="dark">
+<html lang="ms" data-theme="dark" data-font="normal">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,6 +10,11 @@
   <meta id="themeColorMeta" name="theme-color" content="#0f172a">
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
+    /* Skala Saiz Tulisan (3 Tahap) */
+    html[data-font="normal"] { font-size: 16px; }
+    html[data-font="medium"] { font-size: 18.5px; }
+    html[data-font="large"]  { font-size: 21px; }
+
     :root, [data-theme="dark"] {
       --bg-page: #090d16;
       --bg-card: #111827;
