@@ -1231,17 +1231,33 @@ function renderEntityModal(type, item) {
     titleEl.innerText = titles[type];
   }
 
+  const editIconSvg = `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 20h9"></path>
+    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+  </svg>`;
+
+  const deleteIconSvg = `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18"></path>
+    <path d="M8 6V4h8v2"></path>
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+  </svg>`;
+
+  const closeIconSvg = `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <line x1="18" y1="6" x2="6" y2="18"></line>
+    <line x1="6" y1="6" x2="18" y2="18"></line>
+  </svg>`;
+
   let actionIcons = "";
   if ((type === "Murid" || type === "Guru") && hasValidPhone(item["No Telefon"])) {
-    actionIcons += `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "")}', '${escAttr(item["No Telefon"])}')" title="Hubungi" class="bg-emerald-600/15 text-emerald-500 px-2.5 py-2 rounded-xl text-xs font-bold active:scale-95 transition">&#128222; Call</button>`;
+    actionIcons += `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "")}', '${escAttr(item["No Telefon"])}')" title="Hubungi" class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 h-9 rounded-xl text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition shrink-0">&#128222; Call</button>`;
   }
   if (canDo(type, "edit")) {
-    actionIcons += `<button type="button" onclick="switchViewToEdit()" title="Edit Rekod" class="th-accent-soft p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#9999;&#65039;</button>`;
+    actionIcons += `<button type="button" onclick="switchViewToEdit()" title="Edit Rekod" aria-label="Edit Rekod" class="w-9 h-9 rounded-xl th-accent-soft border border-current/20 hover:opacity-85 inline-flex items-center justify-center active:scale-95 transition shrink-0">${editIconSvg}</button>`;
   }
   if (canDo(type, "remove")) {
-    actionIcons += `<button type="button" onclick="deleteCurrentRecord()" title="Padam Rekod" class="bg-red-500/15 text-red-500 p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#128465;&#65039;</button>`;
+    actionIcons += `<button type="button" onclick="deleteCurrentRecord()" title="Padam Rekod" aria-label="Padam Rekod" class="w-9 h-9 rounded-xl bg-red-500/10 text-red-400 border border-red-500/25 hover:bg-red-500/20 inline-flex items-center justify-center active:scale-95 transition shrink-0">${deleteIconSvg}</button>`;
   }
-  actionIcons += `<button type="button" onclick="closeViewModal()" title="Tutup" class="th-card-sub border th-border th-muted hover:th-text p-2 rounded-xl text-sm font-bold active:scale-95 transition leading-none">&#10005;</button>`;
+  actionIcons += `<button type="button" onclick="closeViewModal()" title="Tutup" aria-label="Tutup" class="w-9 h-9 rounded-xl th-card-sub border th-border th-muted hover:text-red-400 hover:bg-red-500/15 hover:border-red-500/30 inline-flex items-center justify-center active:scale-95 transition shrink-0">${closeIconSvg}</button>`;
 
   document.getElementById("viewModalActions").innerHTML = actionIcons;
 
