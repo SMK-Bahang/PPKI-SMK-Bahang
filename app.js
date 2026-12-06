@@ -115,7 +115,6 @@ async function handlePhotoSelected(event) {
   try {
     const resized = await resizeImageToBase64(file, 400);
 
-    // Papar pratonton segera pada kad sementara muat naik berjalan
     item["Foto"] = resized.dataUrl;
     renderEntityModal(type, item);
     const btnAfterPreview = document.getElementById("uploadPhotoBtn");
@@ -1030,7 +1029,7 @@ function renderList() {
   }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
 }
 
-// MODAL 1: VIEW MODE DENGAN GAMBAR PROFIL & CROSS-LINKING
+// MODAL 1: VIEW MODE DENGAN IKON TUTUP DI PENJURU ATAS KANAN
 function openViewModal(idx) {
   const item = currentDisplayedItems[idx];
   if (!item) return;
@@ -1080,6 +1079,9 @@ function renderEntityModal(type, item) {
   if (canDo(type, "remove")) {
     actionIcons += `<button type="button" onclick="deleteCurrentRecord()" title="Padam Rekod" class="bg-red-500/15 text-red-500 p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#128465;&#65039;</button>`;
   }
+  // Ikon Tutup (X) di sebelah kanan sekali
+  actionIcons += `<button type="button" onclick="closeViewModal()" title="Tutup" class="th-card-sub border th-border th-muted hover:th-text p-2 rounded-xl text-sm font-bold active:scale-95 transition leading-none">&#10005;</button>`;
+
   document.getElementById("viewModalActions").innerHTML = actionIcons;
 
   let bodyHtml = "";
