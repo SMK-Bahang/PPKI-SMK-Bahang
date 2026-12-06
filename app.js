@@ -605,13 +605,10 @@ function switchTab(tab) {
   currentTab = tab;
   revealedIds.clear();
 
-  // Default kategori utama paling besar dahulu (Kelas -> Jawatan -> Semua di hujung)
+  // Murid default ke Kelas (dropdown), Guru & Kelas default ke Semua
   if (tab === "Murid") {
     filterMode = "kelas";
     filterValue = getDefaultFilterVal("Murid", "kelas");
-  } else if (tab === "Guru") {
-    filterMode = "jawatan";
-    filterValue = getDefaultFilterVal("Guru", "jawatan");
   } else {
     filterMode = "all";
     filterValue = "ALL";
@@ -684,8 +681,14 @@ function renderFilterBar() {
 
     if (filterMode === "kelas") {
       const kelasList = [...getKelasOptions(), "ALL"];
-      html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-        ${kelasList.map(k => `<button type="button" onclick="setFilterValue('${escAttr(k)}')" class="${subPillClass(filterValue === k)}">${k === "ALL" ? "Semua Kelas" : k}</button>`).join("")}
+      html += `<div class="pt-0.5">
+        <select onchange="setFilterValue(this.value)" class="w-full sm:w-64 border th-input rounded-xl px-3 py-2 text-xs font-semibold">
+          ${kelasList.map(k => {
+            const label = k === "ALL" ? "Semua Kelas" : k;
+            const selected = filterValue === k ? "selected" : "";
+            return `<option value="${escAttr(k)}" ${selected}>${label}</option>`;
+          }).join("")}
+        </select>
       </div>`;
     } else if (filterMode === "jantina") {
       const jantinaList = ["Lelaki", "Perempuan", "ALL"];
