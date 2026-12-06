@@ -9,6 +9,7 @@ let editState = null;
 let selectedViewTarget = null;
 let viewHistory = [];
 let lastSyncTime = null;
+let activeCallRawNumber = "";
 
 // Status kad yang dibuka masking-nya
 let revealedIds = new Set();
@@ -40,6 +41,61 @@ function toggleReveal(e, id) {
   if (revealedIds.has(id)) revealedIds.delete(id);
   else revealedIds.add(id);
   renderList();
+}
+
+// Semakan & Format Nombor Telefon untuk Panggilan Biasa & WhatsApp
+function hasValidPhone(raw) {
+  const s = String(raw || "").trim();
+  if (!s || s === "-" || s.toLowerCase().includes("tiada")) return false;
+  return s.replace(/\D/g, "").length >= 7;
+}
+
+function normalizePhoneNumbers(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return { tel: "", wa: "" };
+  let wa = digits;
+  if (wa.startsWith("0")) wa = "6" + wa;
+  else if (!wa.startsWith("60") && wa.length <= 10) wa = "60" + wa;
+  const tel = digits.startsWith("0") ? digits : "+" + digits;
+  return { tel, wa };
+}
+
+function openCallOptions(e, name, rawPhone) {
+  if (e) e.stopPropagation();
+  const displayPhone = String(rawPhone || "").trim();
+  if (!hasValidPhone(displayPhone)) {
+    alert("Tiada nombor telefon sah direkodkan.");
+    return;
+  }
+
+  const { tel, wa } = normalizePhoneNumbers(displayPhone);
+  activeCallRawNumber = displayPhone;
+
+  document.getElementById("callModalName").innerText = name || "Hubungi";
+  document.getElementById("callModalNumber").innerText = displayPhone;
+  document.getElementById("callPhoneLink").href = `tel:${tel}`;
+  document.getElementById("callWaLink").href = `https://wa.me/${wa}`;
+
+  const copyBtn = document.getElementById("copyPhoneBtn");
+  if (copyBtn) copyBtn.innerHTML = `<span>&#128203;</span> <span>Salin Nombor Telefon</span>`;
+
+  document.getElementById("callModal").classList.remove("hidden");
+  document.getElementById("callModal").classList.add("flex");
+}
+
+function closeCallModal() {
+  document.getElementById("callModal").classList.add("hidden");
+  document.getElementById("callModal").classList.remove("flex");
+}
+
+function copyCallNumber() {
+  if (!activeCallRawNumber) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(activeCallRawNumber);
+  }
+  const copyBtn = document.getElementById("copyPhoneBtn");
+  if (copyBtn) copyBtn.innerHTML = `<span>&#9989;</span> <span>Nombor Disalin!</span>`;
+  setTimeout(closeCallModal, 700);
 }
 
 // Semakan Kebenaran Mengikut Tab & Tahap Privilege
@@ -745,6 +801,10 @@ function logout() {
   location.reload();
 }
 
+function escAttr(str) {
+  return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;");
+}
+
 function renderList() {
   renderFilterBar();
   const q = document.getElementById("searchBox").value.toLowerCase();
@@ -771,8 +831,14 @@ function renderList() {
     if (currentTab === "Murid") {
       const recId = item["MuridID"] || `M-${idx}`;
       const isRevealed = revealedIds.has(recId);
+      const rawPhone = item["No Telefon"] || "";
       const displayIC = isRevealed ? (item["No Kad Pengenalan"] || "-") : maskIC(item["No Kad Pengenalan"]);
-      const displayTel = isRevealed ? (item["No Telefon"] || "-") : maskPhone(item["No Telefon"]);
+      const displayTel = isRevealed ? (rawPhone || "-") : maskPhone(rawPhone);
+      const callBtnHtml = hasValidPhone(rawPhone)
+        ? `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "Waris Murid")}', '${escAttr(rawPhone)}')" class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 active:scale-95 transition">
+            <span>&#128222; Call</span>
+          </button>`
+        : "";
 
       return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer">
         <div class="flex justify-between items-start gap-2">
@@ -782,14 +848,17 @@ function renderList() {
           </div>
           <span class="th-accent-soft text-xs font-semibold px-2 py-0.5 rounded shrink-0">${item["KelasID"] || "-"}</span>
         </div>
-        <div class="flex justify-between items-end mt-1.5 gap-2">
-          <div>
+        <div class="flex justify-between items-end mt-2 gap-2">
+          <div class="min-w-0">
             <p class="text-xs th-muted">IC: ${displayIC} &bull; ${item["Jantina"] || "-"}</p>
             <p class="text-xs th-muted mt-0.5">Tel: ${displayTel}</p>
           </div>
-          <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0">
-            <span>${isRevealed ? "&#128584; Sembunyi" : "&#128065;&#65039; Lihat"}</span>
-          </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${callBtnHtml}
+            <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1">
+              <span>${isRevealed ? "&#128584; Sembunyi" : "&#128065;&#65039; Lihat"}</span>
+            </button>
+          </div>
         </div>
       </div>`;
     }
@@ -807,8 +876,15 @@ function renderList() {
 
     const recId = item["GuruID"] || `G-${idx}`;
     const isRevealed = revealedIds.has(recId);
-    const displayTel = isRevealed ? (item["No Telefon"] || "Tiada No. Tel") : maskPhone(item["No Telefon"]);
+    const rawPhone = item["No Telefon"] || "";
+    const displayTel = isRevealed ? (rawPhone || "Tiada No. Tel") : maskPhone(rawPhone);
     const displayEmail = item["Alamat Email"] ? (isRevealed ? item["Alamat Email"] : maskEmail(item["Alamat Email"])) : "";
+
+    const callBtnHtml = hasValidPhone(rawPhone)
+      ? `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "Guru")}', '${escAttr(rawPhone)}')" class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 active:scale-95 transition">
+          <span>&#128222; Call</span>
+        </button>`
+      : "";
 
     const privBadge = (currentUser && currentUser.canManagePriv && item["Privilege"])
       ? `<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded th-accent-soft font-semibold">${item["Privilege"]}</span>`
@@ -824,9 +900,12 @@ function renderList() {
         <p class="text-xs th-muted">${item["Jawatan"] || "-"} &bull; ${displayTel}</p>
         ${displayEmail ? `<p class="text-[11px] th-muted truncate mt-0.5">${displayEmail}</p>` : ""}
       </div>
-      <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">
-        ${isRevealed ? "&#128584;" : "&#128065;&#65039;"}
-      </button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        ${callBtnHtml}
+        <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold">
+          ${isRevealed ? "&#128584;" : "&#128065;&#65039;"}
+        </button>
+      </div>
     </div>`;
   }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
 }
@@ -872,6 +951,9 @@ function renderEntityModal(type, item) {
   }
 
   let actionIcons = "";
+  if ((type === "Murid" || type === "Guru") && hasValidPhone(item["No Telefon"])) {
+    actionIcons += `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "")}', '${escAttr(item["No Telefon"])}')" title="Hubungi" class="bg-emerald-600/15 text-emerald-500 px-2.5 py-2 rounded-xl text-xs font-bold active:scale-95 transition">&#128222; Call</button>`;
+  }
   if (canDo(type, "edit")) {
     actionIcons += `<button type="button" onclick="switchViewToEdit()" title="Edit Rekod" class="th-accent-soft p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#9999;&#65039;</button>`;
   }
@@ -884,10 +966,20 @@ function renderEntityModal(type, item) {
   let bodyHtml = fields.map(f => {
     const val = item[f] || "-";
 
+    if (f === "No Telefon" && hasValidPhone(val)) {
+      return `<div onclick="openCallOptions(event, '${escAttr(item["Nama"] || "")}', '${escAttr(val)}')" class="th-card-sub border th-border rounded-xl px-3.5 py-2.5 flex justify-between items-center cursor-pointer active:opacity-80">
+        <div>
+          <p class="text-[11px] th-muted font-medium">${f}</p>
+          <p class="text-sm font-semibold th-text mt-0.5 break-words">${val}</p>
+        </div>
+        <span class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-xs font-bold shrink-0">&#128222; Call</span>
+      </div>`;
+    }
+
     if (type === "Murid" && f === "KelasID") {
       const kelasObj = findKelasForMurid(item);
       if (kelasObj) {
-        const kId = String(kelasObj["KelasID"] || "").replace(/'/g, "\\'");
+        const kId = escAttr(kelasObj["KelasID"] || "");
         const kName = kelasObj["Nama Kelas"] || val;
         return `<div onclick="navigateToEntity('Kelas', '${kId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
           <div>
@@ -902,7 +994,7 @@ function renderEntityModal(type, item) {
     if (type === "Kelas" && f === "Guru Kelas") {
       const guruObj = findGuruForKelas(item);
       if (guruObj) {
-        const gId = String(guruObj["GuruID"] || "").replace(/'/g, "\\'");
+        const gId = escAttr(guruObj["GuruID"] || "");
         const gName = guruObj["Nama"] || val;
         return `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
           <div>
@@ -924,7 +1016,7 @@ function renderEntityModal(type, item) {
     const kelasObj = findKelasForMurid(item);
     const guruObj = kelasObj ? findGuruForKelas(kelasObj) : null;
     if (guruObj) {
-      const gId = String(guruObj["GuruID"] || "").replace(/'/g, "\\'");
+      const gId = escAttr(guruObj["GuruID"] || "");
       bodyHtml += `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
         <div>
           <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
@@ -937,7 +1029,7 @@ function renderEntityModal(type, item) {
     const muridList = findMuridInKelas(item);
     const muridRows = muridList.length
       ? muridList.map((m, i) => {
-          const mId = String(m["MuridID"] || "").replace(/'/g, "\\'");
+          const mId = escAttr(m["MuridID"] || "");
           return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
             <div class="min-w-0 pr-2">
               <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
@@ -959,7 +1051,7 @@ function renderEntityModal(type, item) {
     const kelasList = findKelasForGuru(item);
     if (kelasList.length > 0) {
       const kelasChips = kelasList.map(k => {
-        const kId = String(k["KelasID"] || "").replace(/'/g, "\\'");
+        const kId = escAttr(k["KelasID"] || "");
         const count = findMuridInKelas(k).length;
         return `<div onclick="navigateToEntity('Kelas', '${kId}')" class="th-accent-soft border border-current/25 rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
           <div>
@@ -972,7 +1064,7 @@ function renderEntityModal(type, item) {
 
       const allMuridGuru = kelasList.flatMap(k => findMuridInKelas(k));
       const muridChips = allMuridGuru.map((m, i) => {
-        const mId = String(m["MuridID"] || "").replace(/'/g, "\\'");
+        const mId = escAttr(m["MuridID"] || "");
         return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
           <div class="min-w-0 pr-2">
             <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
