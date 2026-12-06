@@ -6,7 +6,8 @@ let privilegeMatrix = null;
 let currentTab = "Dashboard";
 let db = { Murid: [], Kelas: [], Guru: [] };
 let editState = null;
-let selectedViewIdx = null;
+let selectedViewTarget = null; // { type: 'Murid'|'Kelas'|'Guru', item: Object }
+let viewHistory = [];
 let lastSyncTime = null;
 
 // Status kad yang dibuka masking-nya
@@ -120,6 +121,41 @@ function getSchemas() {
     Kelas: ["KelasID", "Nama Kelas", "Guru Kelas"],
     Guru: guruFields
   };
+}
+
+// Helper Carian Hubungan Murid <-> Kelas <-> Guru
+function normStr(val) {
+  return String(val || "").trim().toLowerCase();
+}
+
+function findKelasForMurid(murid) {
+  const ref = normStr(murid["KelasID"]);
+  if (!ref) return null;
+  return db.Kelas.find(k => normStr(k["KelasID"]) === ref || normStr(k["Nama Kelas"]) === ref) || null;
+}
+
+function findGuruForKelas(kelas) {
+  const ref = normStr(kelas["Guru Kelas"]);
+  if (!ref) return null;
+  return db.Guru.find(g => normStr(g["GuruID"]) === ref || normStr(g["Nama"]) === ref) || null;
+}
+
+function findMuridInKelas(kelas) {
+  const kId = normStr(kelas["KelasID"]);
+  const kName = normStr(kelas["Nama Kelas"]);
+  return db.Murid.filter(m => {
+    const mKelas = normStr(m["KelasID"]);
+    return mKelas && (mKelas === kId || mKelas === kName);
+  });
+}
+
+function findKelasForGuru(guru) {
+  const gId = normStr(guru["GuruID"]);
+  const gName = normStr(guru["Nama"]);
+  return db.Kelas.filter(k => {
+    const kGuru = normStr(k["Guru Kelas"]);
+    return kGuru && (kGuru === gId || kGuru === gName);
+  });
 }
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
@@ -763,64 +799,205 @@ function renderList() {
   }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
 }
 
-// MODAL 1: VIEW MODE DAHULU
+// MODAL 1: VIEW MODE DENGAN CROSS-LINKING (MURID <-> KELAS <-> GURU)
 function openViewModal(idx) {
   const item = currentDisplayedItems[idx];
   if (!item) return;
-  selectedViewIdx = idx;
+  viewHistory = [];
+  renderEntityModal(currentTab, item);
+}
+
+function navigateToEntity(type, keyVal) {
+  const keyCol = keyFields[type];
+  const target = db[type].find(r => normStr(r[keyCol]) === normStr(keyVal));
+  if (!target) return;
+  if (selectedViewTarget) {
+    viewHistory.push(selectedViewTarget);
+  }
+  renderEntityModal(type, target);
+}
+
+function goBackViewModal() {
+  if (viewHistory.length === 0) return;
+  const prev = viewHistory.pop();
+  renderEntityModal(prev.type, prev.item);
+}
+
+function renderEntityModal(type, item) {
+  selectedViewTarget = { type, item };
 
   const titles = {
     Murid: item["Nama"] || "Maklumat Murid",
     Kelas: item["Nama Kelas"] || "Maklumat Kelas",
     Guru: item["Nama"] || "Maklumat Staf"
   };
-  document.getElementById("viewModalTitle").innerText = titles[currentTab];
+
+  const titleEl = document.getElementById("viewModalTitle");
+  if (viewHistory.length > 0) {
+    titleEl.innerHTML = `<button type="button" onclick="goBackViewModal()" class="th-accent-text text-sm font-bold mr-2 inline-flex items-center">&larr; Kembali</button><span>${titles[type]}</span>`;
+  } else {
+    titleEl.innerText = titles[type];
+  }
 
   let actionIcons = "";
-  if (canDo(currentTab, "edit")) {
+  if (canDo(type, "edit")) {
     actionIcons += `<button type="button" onclick="switchViewToEdit()" title="Edit Rekod" class="th-accent-soft p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#9999;&#65039;</button>`;
   }
-  if (canDo(currentTab, "remove")) {
+  if (canDo(type, "remove")) {
     actionIcons += `<button type="button" onclick="deleteCurrentRecord()" title="Padam Rekod" class="bg-red-500/15 text-red-500 p-2 rounded-xl text-sm font-bold active:scale-95 transition">&#128465;&#65039;</button>`;
   }
   document.getElementById("viewModalActions").innerHTML = actionIcons;
 
-  const fields = getSchemas()[currentTab];
-  document.getElementById("viewModalBody").innerHTML = fields.map(f => {
+  const fields = getSchemas()[type];
+  let bodyHtml = fields.map(f => {
     const val = item[f] || "-";
+
+    // 1. Dalam Kad Murid: pautkan KelasID ke Kad Kelas
+    if (type === "Murid" && f === "KelasID") {
+      const kelasObj = findKelasForMurid(item);
+      if (kelasObj) {
+        const kId = String(kelasObj["KelasID"] || "").replace(/'/g, "\\'");
+        const kName = kelasObj["Nama Kelas"] || val;
+        return `<div onclick="navigateToEntity('Kelas', '${kId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
+          <div>
+            <p class="text-[11px] opacity-80 font-medium">Kelas</p>
+            <p class="text-sm font-bold mt-0.5">${kName}</p>
+          </div>
+          <span class="text-xs font-bold">Lihat Kelas &rarr;</span>
+        </div>`;
+      }
+    }
+
+    // 2. Dalam Kad Kelas: pautkan Guru Kelas ke Kad Guru
+    if (type === "Kelas" && f === "Guru Kelas") {
+      const guruObj = findGuruForKelas(item);
+      if (guruObj) {
+        const gId = String(guruObj["GuruID"] || "").replace(/'/g, "\\'");
+        const gName = guruObj["Nama"] || val;
+        return `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
+          <div>
+            <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
+            <p class="text-sm font-bold mt-0.5">${gName}</p>
+          </div>
+          <span class="text-xs font-bold">Lihat Guru &rarr;</span>
+        </div>`;
+      }
+    }
+
     return `<div class="th-card-sub border th-border rounded-xl px-3.5 py-2.5">
       <p class="text-[11px] th-muted font-medium">${f}</p>
       <p class="text-sm font-semibold th-text mt-0.5 break-words">${val}</p>
     </div>`;
   }).join("");
 
+  // Tambahan pautan silang di bahagian bawah kad
+  if (type === "Murid") {
+    const kelasObj = findKelasForMurid(item);
+    const guruObj = kelasObj ? findGuruForKelas(kelasObj) : null;
+    if (guruObj) {
+      const gId = String(guruObj["GuruID"] || "").replace(/'/g, "\\'");
+      bodyHtml += `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
+        <div>
+          <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
+          <p class="text-sm font-bold mt-0.5">${guruObj["Nama"] || "-"}</p>
+        </div>
+        <span class="text-xs font-bold">Lihat Guru &rarr;</span>
+      </div>`;
+    }
+  } else if (type === "Kelas") {
+    const muridList = findMuridInKelas(item);
+    const muridRows = muridList.length
+      ? muridList.map((m, i) => {
+          const mId = String(m["MuridID"] || "").replace(/'/g, "\\'");
+          return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
+            <div class="min-w-0 pr-2">
+              <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
+              <p class="text-[10px] th-muted">${m["Jantina"] || "-"}</p>
+            </div>
+            <span class="text-[11px] th-accent-text font-semibold shrink-0">Profil &rsaquo;</span>
+          </div>`;
+        }).join("")
+      : `<p class="text-xs th-muted">Tiada murid berdaftar dalam kelas ini.</p>`;
+
+    bodyHtml += `<div class="th-card-sub border th-border rounded-xl p-3 mt-2">
+      <div class="flex justify-between items-center mb-2">
+        <p class="text-xs font-bold th-text">Senarai Murid (${muridList.length})</p>
+        <span class="text-[10px] th-muted">Tekan nama untuk lihat</span>
+      </div>
+      <div class="space-y-1.5 max-h-56 overflow-y-auto">${muridRows}</div>
+    </div>`;
+  } else if (type === "Guru") {
+    const kelasList = findKelasForGuru(item);
+    if (kelasList.length > 0) {
+      const kelasChips = kelasList.map(k => {
+        const kId = String(k["KelasID"] || "").replace(/'/g, "\\'");
+        const count = findMuridInKelas(k).length;
+        return `<div onclick="navigateToEntity('Kelas', '${kId}')" class="th-accent-soft border border-current/25 rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
+          <div>
+            <p class="text-xs font-bold">${k["Nama Kelas"] || "-"}</p>
+            <p class="text-[10px] opacity-80">${count} murid berdaftar</p>
+          </div>
+          <span class="text-[11px] font-bold">Lihat Kelas &rarr;</span>
+        </div>`;
+      }).join("");
+
+      const allMuridGuru = kelasList.flatMap(k => findMuridInKelas(k));
+      const muridChips = allMuridGuru.map((m, i) => {
+        const mId = String(m["MuridID"] || "").replace(/'/g, "\\'");
+        return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
+          <div class="min-w-0 pr-2">
+            <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
+            <p class="text-[10px] th-muted">${m["KelasID"] || "-"} &bull; ${m["Jantina"] || "-"}</p>
+          </div>
+          <span class="text-[11px] th-accent-text font-semibold shrink-0">Profil &rsaquo;</span>
+        </div>`;
+      }).join("");
+
+      bodyHtml += `<div class="th-card-sub border th-border rounded-xl p-3 mt-2 space-y-2.5">
+        <div>
+          <p class="text-xs font-bold th-text mb-1.5">Kelas Seliaan (${kelasList.length})</p>
+          <div class="space-y-1.5">${kelasChips}</div>
+        </div>
+        ${allMuridGuru.length ? `<div>
+          <p class="text-xs font-bold th-text mb-1.5">Murid Seliaan (${allMuridGuru.length})</p>
+          <div class="space-y-1.5 max-h-48 overflow-y-auto">${muridChips}</div>
+        </div>` : ""}
+      </div>`;
+    }
+  }
+
+  document.getElementById("viewModalBody").innerHTML = bodyHtml;
   document.getElementById("viewModal").classList.remove("hidden");
   document.getElementById("viewModal").classList.add("flex");
 }
 
 function closeViewModal() {
+  viewHistory = [];
+  selectedViewTarget = null;
   document.getElementById("viewModal").classList.add("hidden");
   document.getElementById("viewModal").classList.remove("flex");
 }
 
 function switchViewToEdit() {
+  if (!selectedViewTarget) return;
+  const { type, item } = selectedViewTarget;
   closeViewModal();
-  openEditModal(selectedViewIdx);
+  openEditModalRecord(type, item);
 }
 
 async function deleteCurrentRecord() {
-  const item = currentDisplayedItems[selectedViewIdx];
-  if (!item) return;
-  const label = item["Nama"] || item["Nama Kelas"] || item[keyFields[currentTab]];
+  if (!selectedViewTarget) return;
+  const { type, item } = selectedViewTarget;
+  const label = item["Nama"] || item["Nama Kelas"] || item[keyFields[type]];
   if (!confirm(`Padam rekod "${label}" secara kekal?`)) return;
 
   const payload = {
     email: userEmail,
     password: userPassword,
-    sheet: currentTab,
+    sheet: type,
     action: "remove",
-    keyField: keyFields[currentTab],
-    keyValue: item[keyFields[currentTab]]
+    keyField: keyFields[type],
+    keyValue: item[keyFields[type]]
   };
 
   closeViewModal();
@@ -834,20 +1011,24 @@ async function deleteCurrentRecord() {
 // MODAL 2: ADD / EDIT FORM
 function openEditModal(idx = null) {
   const item = idx !== null ? currentDisplayedItems[idx] : null;
-  if (item && !canDo(currentTab, "edit")) return;
-  if (!item && !canDo(currentTab, "add")) return;
-  editState = item;
+  openEditModalRecord(currentTab, item);
+}
+
+function openEditModalRecord(targetTab, item = null) {
+  if (item && !canDo(targetTab, "edit")) return;
+  if (!item && !canDo(targetTab, "add")) return;
+  editState = { sheet: targetTab, item };
 
   const modalTitles = {
     Murid: item ? "Edit Maklumat Murid" : "Tambah Murid Baru",
     Kelas: item ? "Edit Maklumat Kelas" : "Tambah Kelas Baru",
     Guru: item ? "Edit Maklumat Cikgu" : "Tambah Cikgu Baru"
   };
-  document.getElementById("modalTitle").innerText = modalTitles[currentTab];
+  document.getElementById("modalTitle").innerText = modalTitles[targetTab];
 
-  const fields = getSchemas()[currentTab];
+  const fields = getSchemas()[targetTab];
   document.getElementById("recordForm").innerHTML = fields.map(f => {
-    const isReadOnly = item && f === keyFields[currentTab];
+    const isReadOnly = item && f === keyFields[targetTab];
     const val = item ? String(item[f] || "").replace(/"/g, "&quot;") : "";
 
     if (f === "Privilege") {
@@ -893,6 +1074,9 @@ async function saveRecord(e) {
   btn.innerText = "Menyimpan...";
   btn.disabled = true;
 
+  const targetSheet = editState ? editState.sheet : currentTab;
+  const existingItem = editState ? editState.item : null;
+
   const formData = new FormData(e.target);
   let record = {};
   formData.forEach((v, k) => record[k] = v);
@@ -900,10 +1084,10 @@ async function saveRecord(e) {
   const payload = {
     email: userEmail,
     password: userPassword,
-    sheet: currentTab,
-    action: editState ? "edit" : "add",
-    keyField: keyFields[currentTab],
-    keyValue: editState ? editState[keyFields[currentTab]] : "",
+    sheet: targetSheet,
+    action: existingItem ? "edit" : "add",
+    keyField: keyFields[targetSheet],
+    keyValue: existingItem ? existingItem[keyFields[targetSheet]] : "",
     record
   };
 
