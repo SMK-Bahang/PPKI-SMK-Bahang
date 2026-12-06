@@ -349,6 +349,42 @@ function getSchemas() {
   };
 }
 
+// Auto-generate ID Unik (Incremental dari data sedia ada)
+function generateUniqueId(sheetName) {
+  const prefixes = { Murid: "M", Kelas: "K", Guru: "G" };
+  const prefix = prefixes[sheetName] || "ID";
+  const keyCol = keyFields[sheetName];
+  const rows = db[sheetName] || [];
+
+  const existingSet = new Set(
+    rows.map(r => String(r[keyCol] || "").trim().toUpperCase()).filter(Boolean)
+  );
+
+  let maxNum = 0;
+  rows.forEach(r => {
+    const raw = String(r[keyCol] || "").trim();
+    const match = raw.match(/^[A-Za-z]+(\d+)$/);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  });
+
+  let nextNum = maxNum + 1;
+  let candidate = `${prefix}${String(nextNum).padStart(3, "0")}`;
+  while (existingSet.has(candidate.toUpperCase())) {
+    nextNum++;
+    candidate = `${prefix}${String(nextNum).padStart(3, "0")}`;
+  }
+  return candidate;
+}
+
+// Semak sama ada nilai medan kosong atau "-"
+function isEmptyFieldValue(val) {
+  const s = String(val ?? "").trim();
+  return s === "" || s === "-";
+}
+
 // Helper Carian Hubungan Murid <-> Kelas <-> Guru
 function normStr(val) {
   return String(val || "").trim().toLowerCase();
@@ -1226,7 +1262,15 @@ function renderEntityModal(type, item) {
 
   const fields = getSchemas()[type];
   bodyHtml += fields.map(f => {
-    const val = item[f] || "-";
+    const isKeyCol = f === keyFields[type];
+    const rawVal = item[f];
+
+    // Sembunyikan medan jika tiada nilai (kecuali ID utama)
+    if (!isKeyCol && isEmptyFieldValue(rawVal)) {
+      return "";
+    }
+
+    const val = isEmptyFieldValue(rawVal) ? "-" : String(rawVal).trim();
 
     if (f === "No Telefon" && hasValidPhone(val)) {
       return `<div onclick="openCallOptions(event, '${escAttr(item["Nama"] || "")}', '${escAttr(val)}')" class="th-card-sub border th-border rounded-xl px-3.5 py-2.5 flex justify-between items-center cursor-pointer active:opacity-80">
@@ -1421,10 +1465,14 @@ function openEditModalRecord(targetTab, item = null) {
   };
   document.getElementById("modalTitle").innerText = modalTitles[targetTab];
 
+  const autoId = !item ? generateUniqueId(targetTab) : "";
   const fields = getSchemas()[targetTab];
+
   document.getElementById("recordForm").innerHTML = fields.map(f => {
-    const isReadOnly = item && f === keyFields[targetTab];
-    const val = item ? String(item[f] || "").replace(/"/g, "&quot;") : "";
+    const isKeyField = f === keyFields[targetTab];
+    const isReadOnly = Boolean(item && isKeyField);
+    const rawVal = item ? item[f] : (isKeyField ? autoId : "");
+    const val = String(rawVal || "").replace(/"/g, "&quot;");
 
     if (f === "Privilege") {
       const levels = (currentUser && currentUser.isAdmin)
@@ -1449,7 +1497,7 @@ function openEditModalRecord(targetTab, item = null) {
     }
 
     return `<div>
-      <label class="block text-xs font-semibold th-muted mb-1">${f}</label>
+      <label class="block text-xs font-semibold th-muted mb-1">${f}${!item && isKeyField ? ' <span class="text-[10px] opacity-75">(Auto)</span>' : ""}</label>
       <input name="${f}" value="${val}" ${isReadOnly ? "readonly class='w-full border th-input-readonly rounded-lg px-3 py-2 text-sm'" : "class='w-full border th-input rounded-lg px-3 py-2 text-sm'"}>
     </div>`;
   }).join("");
@@ -1475,6 +1523,10 @@ async function saveRecord(e) {
   const formData = new FormData(e.target);
   let record = {};
   formData.forEach((v, k) => record[k] = v);
+
+  if (!existingItem && !String(record[keyFields[targetSheet]] || "").trim()) {
+    record[keyFields[targetSheet]] = generateUniqueId(targetSheet);
+  }
 
   if (existingItem && existingItem["Foto"]) {
     record["Foto"] = existingItem["Foto"];
