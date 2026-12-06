@@ -46,7 +46,6 @@ function toggleReveal(e, id) {
 // Paparan Gambar Pengenalan (Potret Jelas + Boleh Klik untuk Besarkan)
 function getAvatarHtml(photoUrl, sizeClass = "w-14 h-16", roundedClass = "rounded-xl", zoomMeta = null) {
   let url = String(photoUrl || "").trim();
-  // Tukar saiz thumbnail Drive ke sz=w800 supaya jelas dan tidak kabur
   if (url.includes("drive.google.com/thumbnail") && url.includes("sz=")) {
     url = url.replace(/sz=w\d+/i, "sz=w800");
   }
@@ -294,7 +293,7 @@ function cycleTheme() {
 
 applyTheme(currentTheme);
 
-let filterMode = "all";
+let filterMode = "kelas";
 let filterValue = "ALL";
 let currentDisplayedItems = [];
 
@@ -560,11 +559,49 @@ async function loadData() {
   }
 }
 
+function getKelasOptions() {
+  const kelasSet = new Set(db.Kelas.map(k => (k["Nama Kelas"] || "").trim()).filter(Boolean));
+  db.Murid.forEach(m => {
+    const k = (m["KelasID"] || "").trim();
+    if (k) kelasSet.add(k);
+  });
+  return Array.from(kelasSet);
+}
+
+function getJawatanOptions() {
+  const jawatanSet = new Set(db.Guru.map(g => (g["Jawatan"] || "").trim()).filter(Boolean));
+  return Array.from(jawatanSet);
+}
+
+function getDefaultFilterVal(tab, mode) {
+  if (tab === "Murid") {
+    if (mode === "kelas") {
+      const list = getKelasOptions();
+      return list.length > 0 ? list[0] : "ALL";
+    }
+    if (mode === "jantina") return "Lelaki";
+  } else if (tab === "Guru" && mode === "jawatan") {
+    const list = getJawatanOptions();
+    return list.length > 0 ? list[0] : "ALL";
+  }
+  return "ALL";
+}
+
 function switchTab(tab) {
   currentTab = tab;
-  filterMode = "all";
-  filterValue = "ALL";
   revealedIds.clear();
+
+  // Default kategori utama paling besar dahulu (Kelas -> Jawatan -> Semua di hujung)
+  if (tab === "Murid") {
+    filterMode = "kelas";
+    filterValue = getDefaultFilterVal("Murid", "kelas");
+  } else if (tab === "Guru") {
+    filterMode = "jawatan";
+    filterValue = getDefaultFilterVal("Guru", "jawatan");
+  } else {
+    filterMode = "all";
+    filterValue = "ALL";
+  }
 
   document.querySelectorAll(".tab-btn").forEach(b => {
     b.className = "tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center";
@@ -595,7 +632,7 @@ function switchTab(tab) {
 
 function setFilterMode(mode) {
   filterMode = mode;
-  filterValue = "ALL";
+  filterValue = getDefaultFilterVal(currentTab, mode);
   renderList();
 }
 
@@ -620,39 +657,38 @@ function renderFilterBar() {
     : "th-card th-muted border px-2.5 py-1 rounded-lg text-xs";
 
   if (currentTab === "Murid") {
+    // Kategori paling besar dahulu (Kelas -> Jantina -> Semua di hujung)
     let html = `<div class="flex items-center gap-1.5 overflow-x-auto pb-1">
-      <span class="text-[11px] th-muted font-semibold mr-1">Susun:</span>
-      <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
+      <span class="text-[11px] th-muted font-semibold mr-1">Sort:</span>
       <button onclick="setFilterMode('kelas')" class="${pillClass(filterMode === 'kelas')}">Kelas</button>
       <button onclick="setFilterMode('jantina')" class="${pillClass(filterMode === 'jantina')}">Jantina</button>
+      <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
     </div>`;
 
     if (filterMode === "kelas") {
-      const kelasSet = new Set(db.Kelas.map(k => k["Nama Kelas"]).filter(Boolean));
-      db.Murid.forEach(m => { if (m["KelasID"]) kelasSet.add(m["KelasID"]); });
-      const kelasList = ["ALL", ...Array.from(kelasSet)];
+      const kelasList = [...getKelasOptions(), "ALL"];
       html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-        ${kelasList.map(k => `<button onclick="setFilterValue('${k}')" class="${subPillClass(filterValue === k)}">${k === "ALL" ? "Semua Kelas" : k}</button>`).join("")}
+        ${kelasList.map(k => `<button onclick="setFilterValue('${escAttr(k)}')" class="${subPillClass(filterValue === k)}">${k === "ALL" ? "Semua Kelas" : k}</button>`).join("")}
       </div>`;
     } else if (filterMode === "jantina") {
-      const jantinaList = ["ALL", "Lelaki", "Perempuan"];
+      const jantinaList = ["Lelaki", "Perempuan", "ALL"];
       html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
         ${jantinaList.map(j => `<button onclick="setFilterValue('${j}')" class="${subPillClass(filterValue === j)}">${j === "ALL" ? "Semua Jantina" : j}</button>`).join("")}
       </div>`;
     }
     bar.innerHTML = html;
   } else if (currentTab === "Guru") {
+    // Jawatan dahulu -> Semua di hujung
     let html = `<div class="flex items-center gap-1.5 overflow-x-auto pb-1">
-      <span class="text-[11px] th-muted font-semibold mr-1">Susun:</span>
-      <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
+      <span class="text-[11px] th-muted font-semibold mr-1">Sort:</span>
       <button onclick="setFilterMode('jawatan')" class="${pillClass(filterMode === 'jawatan')}">Jawatan</button>
+      <button onclick="setFilterMode('all')" class="${pillClass(filterMode === 'all')}">Semua</button>
     </div>`;
 
     if (filterMode === "jawatan") {
-      const jawatanSet = new Set(db.Guru.map(g => (g["Jawatan"] || "").trim()).filter(Boolean));
-      const jawatanList = ["ALL", ...Array.from(jawatanSet)];
+      const jawatanList = [...getJawatanOptions(), "ALL"];
       html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-        ${jawatanList.map(j => `<button onclick="setFilterValue('${j}')" class="${subPillClass(filterValue === j)}">${j === "ALL" ? "Semua Jawatan" : j}</button>`).join("")}
+        ${jawatanList.map(j => `<button onclick="setFilterValue('${escAttr(j)}')" class="${subPillClass(filterValue === j)}">${j === "ALL" ? "Semua Jawatan" : j}</button>`).join("")}
       </div>`;
     }
     bar.innerHTML = html;
