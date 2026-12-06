@@ -10,6 +10,7 @@ let selectedViewTarget = null;
 let viewHistory = [];
 let lastSyncTime = null;
 let activeCallRawNumber = "";
+let activePhotoFieldTarget = "Foto";
 
 // Status kad yang dibuka masking-nya
 let revealedIds = new Set();
@@ -19,6 +20,13 @@ function maskIC(val) {
   if (!s || s === "-") return "-";
   if (s.length <= 4) return "••••";
   return s.slice(0, 6) + "-**-**" + s.slice(-2);
+}
+
+function maskOKU(val) {
+  const s = String(val || "").trim();
+  if (!s || s === "-") return "-";
+  if (s.length <= 5) return "••••";
+  return s.slice(0, 4) + "••••" + s.slice(-3);
 }
 
 function maskPhone(val) {
@@ -43,8 +51,8 @@ function toggleReveal(e, id) {
   renderList();
 }
 
-// Paparan Gambar Pengenalan (Potret Jelas + Boleh Klik untuk Besarkan)
-function getAvatarHtml(photoUrl, sizeClass = "w-14 h-16", roundedClass = "rounded-xl", zoomMeta = null) {
+// Paparan Gambar Pengenalan & Dokumen (Potret / Kad + Boleh Klik untuk Besarkan)
+function getAvatarHtml(photoUrl, sizeClass = "w-14 h-16", roundedClass = "rounded-xl", zoomMeta = null, emptyLabel = "Tiada Gambar") {
   let url = String(photoUrl || "").trim();
   if (url.includes("drive.google.com/thumbnail") && url.includes("sz=")) {
     url = url.replace(/sz=w\d+/i, "sz=w800");
@@ -55,22 +63,24 @@ function getAvatarHtml(photoUrl, sizeClass = "w-14 h-16", roundedClass = "rounde
       ? `onclick="openPhotoLightbox(event, '${escAttr(url)}', '${escAttr(zoomMeta.name || "")}', '${escAttr(zoomMeta.sub || "")}')" title="Tekan untuk besarkan gambar"`
       : "";
     const cursorClass = zoomMeta ? "cursor-zoom-in relative group" : "";
-    const zoomBadge = zoomMeta && sizeClass.includes("w-40")
+    const showZoomBadge = zoomMeta && (sizeClass.includes("w-40") || sizeClass.includes("w-full"));
+    const zoomBadge = showZoomBadge
       ? `<span class="absolute bottom-1.5 right-1.5 bg-black/65 text-white text-[10px] px-2 py-0.5 rounded-md font-semibold backdrop-blur-sm">&#128269; Besarkan</span>`
       : "";
 
     return `<div ${clickAttr} class="${sizeClass} ${roundedClass} ${cursorClass} overflow-hidden th-card-sub border th-border shrink-0 flex items-center justify-center shadow-sm">
-      <img src="${escAttr(url)}" alt="Gambar" loading="lazy" class="w-full h-full object-cover object-top"
-        onerror="this.parentElement.innerHTML='<span class=\\'th-muted text-xl\\'>&#128100;</span>'">
+      <img src="${escAttr(url)}" alt="${escAttr(emptyLabel)}" loading="lazy" class="w-full h-full object-cover object-center"
+        onerror="this.parentElement.innerHTML='<span class=\\'th-muted text-xl\\'>&#128196;</span>'">
       ${zoomBadge}
     </div>`;
   }
 
+  const isLargeBox = sizeClass.includes("w-40") || sizeClass.includes("w-full");
   return `<div class="${sizeClass} ${roundedClass} th-card-sub border th-border shrink-0 flex flex-col items-center justify-center th-muted">
-    <svg class="w-1/2 h-1/2 opacity-50" fill="currentColor" viewBox="0 0 24 24">
+    <svg class="w-1/2 h-1/2 max-w-[32px] max-h-[32px] opacity-50" fill="currentColor" viewBox="0 0 24 24">
       <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
     </svg>
-    ${sizeClass.includes("w-40") ? `<span class="text-[10px] opacity-60 mt-1">Tiada Gambar</span>` : ""}
+    ${isLargeBox ? `<span class="text-[10px] opacity-60 mt-1 text-center px-1">${emptyLabel}</span>` : ""}
   </div>`;
 }
 
@@ -94,8 +104,9 @@ function closePhotoLightbox() {
   document.getElementById("lightboxImg").src = "";
 }
 
-// Mampat Gambar (Resolusi Tajam 600px) & Muat Naik ke Google Drive
-function triggerPhotoPicker() {
+// Mampat Gambar & Muat Naik ke Google Drive (Foto / Foto Kad OKU / Foto IC)
+function triggerPhotoPicker(photoField = "Foto") {
+  activePhotoFieldTarget = photoField;
   const input = document.getElementById("hiddenPhotoInput");
   if (input) {
     input.value = "";
@@ -103,7 +114,7 @@ function triggerPhotoPicker() {
   }
 }
 
-function resizeImageToBase64(file, maxSize = 600) {
+function resizeImageToBase64(file, maxSize = 800) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -136,26 +147,35 @@ function resizeImageToBase64(file, maxSize = 600) {
   });
 }
 
+function getUploadButtonId(field) {
+  if (field === "Foto Kad OKU") return "uploadOkuPhotoBtn";
+  if (field === "Foto IC") return "uploadIcPhotoBtn";
+  return "uploadPhotoBtn";
+}
+
 async function handlePhotoSelected(event) {
   const file = event.target.files && event.target.files[0];
   if (!file || !selectedViewTarget) return;
 
   const { type, item } = selectedViewTarget;
-  const uploadBtn = document.getElementById("uploadPhotoBtn");
+  const targetField = activePhotoFieldTarget || "Foto";
+  const btnId = getUploadButtonId(targetField);
+  const uploadBtn = document.getElementById(btnId);
   if (uploadBtn) {
     uploadBtn.disabled = true;
     uploadBtn.innerHTML = `<span class="animate-spin inline-block">&#8635;</span> <span>Memuat naik...</span>`;
   }
 
   try {
-    const resized = await resizeImageToBase64(file, 600);
+    const maxDim = targetField === "Foto" ? 600 : 900;
+    const resized = await resizeImageToBase64(file, maxDim);
 
-    item["Foto"] = resized.dataUrl;
+    item[targetField] = resized.dataUrl;
     renderEntityModal(type, item);
-    const btnAfterPreview = document.getElementById("uploadPhotoBtn");
+    const btnAfterPreview = document.getElementById(btnId);
     if (btnAfterPreview) {
       btnAfterPreview.disabled = true;
-      btnAfterPreview.innerHTML = `<span class="animate-spin inline-block">&#8635;</span> <span>Menyimpan ke Drive...</span>`;
+      btnAfterPreview.innerHTML = `<span class="animate-spin inline-block">&#8635;</span> <span>Menyimpan...</span>`;
     }
 
     const payload = {
@@ -163,6 +183,7 @@ async function handlePhotoSelected(event) {
       password: userPassword,
       action: "uploadPhoto",
       sheet: type,
+      photoField: targetField,
       keyField: keyFields[type],
       keyValue: item[keyFields[type]],
       base64Data: resized.base64,
@@ -173,7 +194,7 @@ async function handlePhotoSelected(event) {
     const data = await res.json();
 
     if (data.status === "success" && data.photoUrl) {
-      item["Foto"] = data.photoUrl;
+      item[targetField] = data.photoUrl;
       renderEntityModal(type, item);
       renderCurrentView();
     } else {
@@ -184,7 +205,7 @@ async function handlePhotoSelected(event) {
     alert("Ralat semasa memproses atau memuat naik gambar.");
     if (uploadBtn) {
       uploadBtn.disabled = false;
-      uploadBtn.innerText = "Muat Naik / Tukar Gambar";
+      uploadBtn.innerText = "Muat Naik / Tukar";
     }
   }
 }
@@ -326,7 +347,7 @@ const settingLabels = [
 const keyFields = { Murid: "MuridID", Kelas: "KelasID", Guru: "GuruID" };
 const kelasGuruLinkFields = ["Guru Kelas", "GKVS PASTRI", "GKVS OPT", "GKAV", "GDKKV"];
 const searchPlaceholders = {
-  Murid: "Cari nama murid, No. IC, kelas...",
+  Murid: "Cari nama murid, No. IC, No. OKU, kelas...",
   Kelas: "Cari nama kelas, kemahiran atau guru kelas...",
   Guru: "Cari nama guru, jawatan, no. telefon..."
 };
@@ -338,7 +359,7 @@ function getSchemas() {
 
   return {
     Murid: [
-      "MuridID", "Nama", "No Kad Pengenalan", "Jantina", "Tarikh Lahir", "KelasID",
+      "MuridID", "Nama", "No Kad Pengenalan", "No Kad OKU", "Jantina", "Tarikh Lahir", "KelasID",
       "Rumah Sukan", "Persatuan", "Kelab", "Permainan",
       "Nama Bapa", "Nama Ibu", "No Telefon", "Alamat"
     ],
@@ -1093,7 +1114,9 @@ function renderList() {
       const recId = item["MuridID"] || `M-${idx}`;
       const isRevealed = revealedIds.has(recId);
       const rawPhone = item["No Telefon"] || "";
+      const rawOku = String(item["No Kad OKU"] || "").trim();
       const displayIC = isRevealed ? (item["No Kad Pengenalan"] || "-") : maskIC(item["No Kad Pengenalan"]);
+      const displayOKU = rawOku ? (isRevealed ? rawOku : maskOKU(rawOku)) : "";
       const displayTel = isRevealed ? (rawPhone || "-") : maskPhone(rawPhone);
       const avatarHtml = getAvatarHtml(item["Foto"], "w-14 h-16", "rounded-xl", {
         name: item["Nama"] || "-",
@@ -1118,6 +1141,7 @@ function renderList() {
           <div class="flex justify-between items-end mt-1.5 gap-2">
             <div class="min-w-0">
               <p class="text-xs th-muted">IC: ${displayIC} &bull; ${item["Jantina"] || "-"}</p>
+              ${displayOKU ? `<p class="text-xs th-muted mt-0.5">OKU: ${displayOKU}</p>` : ""}
               <p class="text-xs th-muted mt-0.5">Tel: ${displayTel}</p>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -1191,7 +1215,7 @@ function renderList() {
   }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
 }
 
-// MODAL 1: VIEW MODE DENGAN GAMBAR PENGENALAN BESAR & BOLEH ZOOM
+// MODAL 1: VIEW MODE DENGAN GAMBAR PENGENALAN & DOKUMEN (KAD OKU / IC)
 function openViewModal(idx) {
   const item = currentDisplayedItems[idx];
   if (!item) return;
@@ -1276,7 +1300,7 @@ function renderEntityModal(type, item) {
     });
 
     const uploadBtnHtml = canDo(type, "edit")
-      ? `<button type="button" id="uploadPhotoBtn" onclick="triggerPhotoPicker()" class="th-accent-soft border border-current/25 px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition">
+      ? `<button type="button" id="uploadPhotoBtn" onclick="triggerPhotoPicker('Foto')" class="th-accent-soft border border-current/25 px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition">
           <span>&#128247;</span> <span>${hasPhoto ? "Tukar Gambar" : "Muat Naik Gambar"}</span>
         </button>`
       : "";
@@ -1367,6 +1391,51 @@ function renderEntityModal(type, item) {
           </div>
         </div>
         <span class="text-xs font-bold shrink-0">Lihat Guru &rarr;</span>
+      </div>`;
+    }
+
+    // Bahagian Salinan Dokumen Murid (Foto Kad OKU & Foto IC)
+    const hasOkuPhoto = Boolean(String(item["Foto Kad OKU"] || "").trim());
+    const hasIcPhoto = Boolean(String(item["Foto IC"] || "").trim());
+    const canEditMurid = canDo("Murid", "edit");
+
+    if (hasOkuPhoto || hasIcPhoto || canEditMurid) {
+      const okuCardHtml = getAvatarHtml(
+        item["Foto Kad OKU"],
+        "w-full h-28",
+        "rounded-xl",
+        hasOkuPhoto ? { name: `Kad OKU • ${item["Nama"] || "-"}`, sub: item["No Kad OKU"] || item["MuridID"] || "" } : null,
+        "Tiada Foto Kad OKU"
+      );
+      const icCardHtml = getAvatarHtml(
+        item["Foto IC"],
+        "w-full h-28",
+        "rounded-xl",
+        hasIcPhoto ? { name: `Kad Pengenalan (IC) • ${item["Nama"] || "-"}`, sub: item["No Kad Pengenalan"] || item["MuridID"] || "" } : null,
+        "Tiada Foto IC"
+      );
+
+      bodyHtml += `<div class="th-card-sub border th-border rounded-xl p-3 mt-1 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <p class="text-xs font-bold th-text">Dokumen Pengenalan</p>
+          <span class="text-[10px] th-muted">Tekan gambar untuk besarkan</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="space-y-1.5">
+            <p class="text-[11px] th-muted font-semibold">Foto Kad OKU</p>
+            ${okuCardHtml}
+            ${canEditMurid ? `<button type="button" id="uploadOkuPhotoBtn" onclick="triggerPhotoPicker('Foto Kad OKU')" class="w-full th-accent-soft border border-current/25 py-1.5 px-2 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 active:scale-95 transition">
+              <span>&#128247;</span> <span>${hasOkuPhoto ? "Tukar Kad OKU" : "Muat Naik Kad OKU"}</span>
+            </button>` : ""}
+          </div>
+          <div class="space-y-1.5">
+            <p class="text-[11px] th-muted font-semibold">Foto IC</p>
+            ${icCardHtml}
+            ${canEditMurid ? `<button type="button" id="uploadIcPhotoBtn" onclick="triggerPhotoPicker('Foto IC')" class="w-full th-accent-soft border border-current/25 py-1.5 px-2 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 active:scale-95 transition">
+              <span>&#128247;</span> <span>${hasIcPhoto ? "Tukar Foto IC" : "Muat Naik Foto IC"}</span>
+            </button>` : ""}
+          </div>
+        </div>
       </div>`;
     }
   } else if (type === "Kelas") {
@@ -1561,8 +1630,10 @@ async function saveRecord(e) {
     record[keyFields[targetSheet]] = generateUniqueId(targetSheet);
   }
 
-  if (existingItem && existingItem["Foto"]) {
-    record["Foto"] = existingItem["Foto"];
+  if (existingItem) {
+    ALLOWED_PHOTO_FIELDS.forEach(pf => {
+      if (existingItem[pf]) record[pf] = existingItem[pf];
+    });
   }
 
   const payload = {
