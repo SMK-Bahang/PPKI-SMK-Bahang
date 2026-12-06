@@ -43,6 +43,118 @@ function toggleReveal(e, id) {
   renderList();
 }
 
+// Helper Avatar Gambar / Placeholder Kosong
+function getAvatarHtml(photoUrl, sizeClass = "w-12 h-12") {
+  const url = String(photoUrl || "").trim();
+  if (url && (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:image"))) {
+    return `<div class="${sizeClass} rounded-full overflow-hidden th-card-sub border th-border shrink-0 flex items-center justify-center">
+      <img src="${escAttr(url)}" alt="Foto" loading="lazy" class="w-full h-full object-cover"
+        onerror="this.parentElement.innerHTML='<span class=\\'th-muted text-lg\\'>&#128100;</span>'">
+    </div>`;
+  }
+  return `<div class="${sizeClass} rounded-full th-card-sub border th-border shrink-0 flex items-center justify-center th-muted">
+    <svg class="w-3/5 h-3/5 opacity-60" fill="currentColor" viewBox="0 0 24 24">
+      <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
+    </svg>
+  </div>`;
+}
+
+// Mampat Gambar & Muat Naik ke Google Drive
+function triggerPhotoPicker() {
+  const input = document.getElementById("hiddenPhotoInput");
+  if (input) {
+    input.value = "";
+    input.click();
+  }
+}
+
+function resizeImageToBase64(file, maxSize = 400) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        let w = img.width;
+        let h = img.height;
+        if (w > h) {
+          if (w > maxSize) { h = Math.round((h * maxSize) / w); w = maxSize; }
+        } else {
+          if (h > maxSize) { w = Math.round((w * maxSize) / h); h = maxSize; }
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        resolve({
+          dataUrl,
+          base64: dataUrl.split(",")[1],
+          mimeType: "image/jpeg"
+        });
+      };
+      img.onerror = reject;
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handlePhotoSelected(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file || !selectedViewTarget) return;
+
+  const { type, item } = selectedViewTarget;
+  const uploadBtn = document.getElementById("uploadPhotoBtn");
+  if (uploadBtn) {
+    uploadBtn.disabled = true;
+    uploadBtn.innerHTML = `<span class="animate-spin inline-block">&#8635;</span> <span>Memuat naik...</span>`;
+  }
+
+  try {
+    const resized = await resizeImageToBase64(file, 400);
+
+    // Papar pratonton segera pada kad sementara muat naik berjalan
+    item["Foto"] = resized.dataUrl;
+    renderEntityModal(type, item);
+    const btnAfterPreview = document.getElementById("uploadPhotoBtn");
+    if (btnAfterPreview) {
+      btnAfterPreview.disabled = true;
+      btnAfterPreview.innerHTML = `<span class="animate-spin inline-block">&#8635;</span> <span>Menyimpan ke Drive...</span>`;
+    }
+
+    const payload = {
+      email: userEmail,
+      password: userPassword,
+      action: "uploadPhoto",
+      sheet: type,
+      keyField: keyFields[type],
+      keyValue: item[keyFields[type]],
+      base64Data: resized.base64,
+      mimeType: resized.mimeType
+    };
+
+    const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+    const data = await res.json();
+
+    if (data.status === "success" && data.photoUrl) {
+      item["Foto"] = data.photoUrl;
+      renderEntityModal(type, item);
+      renderCurrentView();
+    } else {
+      alert(data.message || "Gagal menyimpan gambar ke Google Drive.");
+      loadData();
+    }
+  } catch (err) {
+    alert("Ralat semasa memproses atau memuat naik gambar.");
+    if (uploadBtn) {
+      uploadBtn.disabled = false;
+      uploadBtn.innerText = "Upload / Tukar Gambar";
+    }
+  }
+}
+
 // Semakan & Format Nombor Telefon untuk Panggilan Biasa & WhatsApp
 function hasValidPhone(raw) {
   const s = String(raw || "").trim();
@@ -834,30 +946,34 @@ function renderList() {
       const rawPhone = item["No Telefon"] || "";
       const displayIC = isRevealed ? (item["No Kad Pengenalan"] || "-") : maskIC(item["No Kad Pengenalan"]);
       const displayTel = isRevealed ? (rawPhone || "-") : maskPhone(rawPhone);
+      const avatarHtml = getAvatarHtml(item["Foto"], "w-12 h-12");
       const callBtnHtml = hasValidPhone(rawPhone)
         ? `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "Waris Murid")}', '${escAttr(rawPhone)}')" class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 active:scale-95 transition">
             <span>&#128222; Call</span>
           </button>`
         : "";
 
-      return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer">
-        <div class="flex justify-between items-start gap-2">
-          <div>
-            <span class="text-xs font-mono th-muted">${item["MuridID"] || ""}</span>
-            <h3 class="font-bold th-text">${item["Nama"] || "-"}</h3>
+      return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer flex items-start gap-3">
+        ${avatarHtml}
+        <div class="flex-1 min-w-0">
+          <div class="flex justify-between items-start gap-2">
+            <div class="min-w-0">
+              <span class="text-xs font-mono th-muted">${item["MuridID"] || ""}</span>
+              <h3 class="font-bold th-text truncate">${item["Nama"] || "-"}</h3>
+            </div>
+            <span class="th-accent-soft text-xs font-semibold px-2 py-0.5 rounded shrink-0">${item["KelasID"] || "-"}</span>
           </div>
-          <span class="th-accent-soft text-xs font-semibold px-2 py-0.5 rounded shrink-0">${item["KelasID"] || "-"}</span>
-        </div>
-        <div class="flex justify-between items-end mt-2 gap-2">
-          <div class="min-w-0">
-            <p class="text-xs th-muted">IC: ${displayIC} &bull; ${item["Jantina"] || "-"}</p>
-            <p class="text-xs th-muted mt-0.5">Tel: ${displayTel}</p>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            ${callBtnHtml}
-            <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1">
-              <span>${isRevealed ? "&#128584; Sembunyi" : "&#128065;&#65039; Lihat"}</span>
-            </button>
+          <div class="flex justify-between items-end mt-2 gap-2">
+            <div class="min-w-0">
+              <p class="text-xs th-muted">IC: ${displayIC} &bull; ${item["Jantina"] || "-"}</p>
+              <p class="text-xs th-muted mt-0.5">Tel: ${displayTel}</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${callBtnHtml}
+              <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1">
+                <span>${isRevealed ? "&#128584; Sembunyi" : "&#128065;&#65039; Lihat"}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>`;
@@ -879,6 +995,7 @@ function renderList() {
     const rawPhone = item["No Telefon"] || "";
     const displayTel = isRevealed ? (rawPhone || "Tiada No. Tel") : maskPhone(rawPhone);
     const displayEmail = item["Alamat Email"] ? (isRevealed ? item["Alamat Email"] : maskEmail(item["Alamat Email"])) : "";
+    const avatarHtml = getAvatarHtml(item["Foto"], "w-12 h-12");
 
     const callBtnHtml = hasValidPhone(rawPhone)
       ? `<button type="button" onclick="openCallOptions(event, '${escAttr(item["Nama"] || "Guru")}', '${escAttr(rawPhone)}')" class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 active:scale-95 transition">
@@ -893,24 +1010,27 @@ function renderList() {
       ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded ${item["Akses"] === "Allowed" ? "bg-emerald-500/15 text-emerald-500" : "bg-red-500/15 text-red-500"}">${item["Akses"]}</span>`
       : "";
 
-    return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer flex justify-between items-center gap-2">
-      <div class="min-w-0">
-        <span class="text-xs font-mono th-muted">${item["GuruID"] || ""}</span>${privBadge}${accessBadge}
-        <h3 class="font-bold th-text truncate">${item["Nama"] || "-"}</h3>
-        <p class="text-xs th-muted">${item["Jawatan"] || "-"} &bull; ${displayTel}</p>
-        ${displayEmail ? `<p class="text-[11px] th-muted truncate mt-0.5">${displayEmail}</p>` : ""}
-      </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        ${callBtnHtml}
-        <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold">
-          ${isRevealed ? "&#128584;" : "&#128065;&#65039;"}
-        </button>
+    return `<div onclick="openViewModal(${idx})" class="th-card p-4 rounded-xl shadow-sm border active:opacity-85 cursor-pointer flex items-center gap-3">
+      ${avatarHtml}
+      <div class="flex-1 min-w-0 flex justify-between items-center gap-2">
+        <div class="min-w-0">
+          <span class="text-xs font-mono th-muted">${item["GuruID"] || ""}</span>${privBadge}${accessBadge}
+          <h3 class="font-bold th-text truncate">${item["Nama"] || "-"}</h3>
+          <p class="text-xs th-muted">${item["Jawatan"] || "-"} &bull; ${displayTel}</p>
+          ${displayEmail ? `<p class="text-[11px] th-muted truncate mt-0.5">${displayEmail}</p>` : ""}
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          ${callBtnHtml}
+          <button type="button" onclick="toggleReveal(event, '${recId}')" class="th-card-sub border th-border th-accent-text px-2.5 py-1 rounded-lg text-[11px] font-semibold">
+            ${isRevealed ? "&#128584;" : "&#128065;&#65039;"}
+          </button>
+        </div>
       </div>
     </div>`;
   }).join("") || `<p class="text-center text-sm th-muted py-6">Tiada rekod dijumpai.</p>`;
 }
 
-// MODAL 1: VIEW MODE DENGAN CROSS-LINKING (MURID <-> KELAS <-> GURU)
+// MODAL 1: VIEW MODE DENGAN GAMBAR PROFIL & CROSS-LINKING
 function openViewModal(idx) {
   const item = currentDisplayedItems[idx];
   if (!item) return;
@@ -962,8 +1082,27 @@ function renderEntityModal(type, item) {
   }
   document.getElementById("viewModalActions").innerHTML = actionIcons;
 
+  let bodyHtml = "";
+
+  // Bahagian Gambar Profil & Butang Upload / Change Picture (untuk Murid dan Guru)
+  if (type === "Murid" || type === "Guru") {
+    const hasPhoto = Boolean(String(item["Foto"] || "").trim());
+    const avatarLarge = getAvatarHtml(item["Foto"], "w-24 h-24");
+    const uploadBtnHtml = canDo(type, "edit")
+      ? `<button type="button" id="uploadPhotoBtn" onclick="triggerPhotoPicker()" class="th-accent-soft border border-current/25 px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition">
+          <span>&#128247;</span> <span>${hasPhoto ? "Tukar Gambar Profil" : "Upload Gambar Profil"}</span>
+        </button>`
+      : "";
+
+    bodyHtml += `<div class="flex flex-col items-center justify-center py-2 pb-3 border-b th-border gap-2.5">
+      ${avatarLarge}
+      ${uploadBtnHtml}
+      <input type="file" id="hiddenPhotoInput" accept="image/*" class="hidden" onchange="handlePhotoSelected(event)">
+    </div>`;
+  }
+
   const fields = getSchemas()[type];
-  let bodyHtml = fields.map(f => {
+  bodyHtml += fields.map(f => {
     const val = item[f] || "-";
 
     if (f === "No Telefon" && hasValidPhone(val)) {
@@ -997,11 +1136,14 @@ function renderEntityModal(type, item) {
         const gId = escAttr(guruObj["GuruID"] || "");
         const gName = guruObj["Nama"] || val;
         return `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
-          <div>
-            <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
-            <p class="text-sm font-bold mt-0.5">${gName}</p>
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${getAvatarHtml(guruObj["Foto"], "w-9 h-9")}
+            <div class="min-w-0">
+              <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
+              <p class="text-sm font-bold mt-0.5 truncate">${gName}</p>
+            </div>
           </div>
-          <span class="text-xs font-bold">Lihat Guru &rarr;</span>
+          <span class="text-xs font-bold shrink-0">Lihat Guru &rarr;</span>
         </div>`;
       }
     }
@@ -1018,11 +1160,14 @@ function renderEntityModal(type, item) {
     if (guruObj) {
       const gId = escAttr(guruObj["GuruID"] || "");
       bodyHtml += `<div onclick="navigateToEntity('Guru', '${gId}')" class="th-accent-soft border border-current/25 rounded-xl px-3.5 py-2.5 cursor-pointer active:opacity-80 flex justify-between items-center">
-        <div>
-          <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
-          <p class="text-sm font-bold mt-0.5">${guruObj["Nama"] || "-"}</p>
+        <div class="flex items-center gap-2.5 min-w-0">
+          ${getAvatarHtml(guruObj["Foto"], "w-9 h-9")}
+          <div class="min-w-0">
+            <p class="text-[11px] opacity-80 font-medium">Guru Kelas</p>
+            <p class="text-sm font-bold mt-0.5 truncate">${guruObj["Nama"] || "-"}</p>
+          </div>
         </div>
-        <span class="text-xs font-bold">Lihat Guru &rarr;</span>
+        <span class="text-xs font-bold shrink-0">Lihat Guru &rarr;</span>
       </div>`;
     }
   } else if (type === "Kelas") {
@@ -1030,10 +1175,13 @@ function renderEntityModal(type, item) {
     const muridRows = muridList.length
       ? muridList.map((m, i) => {
           const mId = escAttr(m["MuridID"] || "");
-          return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
-            <div class="min-w-0 pr-2">
-              <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
-              <p class="text-[10px] th-muted">${m["Jantina"] || "-"}</p>
+          return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80 gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              ${getAvatarHtml(m["Foto"], "w-8 h-8")}
+              <div class="min-w-0">
+                <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
+                <p class="text-[10px] th-muted">${m["Jantina"] || "-"}</p>
+              </div>
             </div>
             <span class="text-[11px] th-accent-text font-semibold shrink-0">Profil &rsaquo;</span>
           </div>`;
@@ -1065,10 +1213,13 @@ function renderEntityModal(type, item) {
       const allMuridGuru = kelasList.flatMap(k => findMuridInKelas(k));
       const muridChips = allMuridGuru.map((m, i) => {
         const mId = escAttr(m["MuridID"] || "");
-        return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80">
-          <div class="min-w-0 pr-2">
-            <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
-            <p class="text-[10px] th-muted">${m["KelasID"] || "-"} &bull; ${m["Jantina"] || "-"}</p>
+        return `<div onclick="navigateToEntity('Murid', '${mId}')" class="th-card border th-border rounded-lg px-3 py-2 flex justify-between items-center cursor-pointer active:opacity-80 gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            ${getAvatarHtml(m["Foto"], "w-8 h-8")}
+            <div class="min-w-0">
+              <p class="text-xs font-bold th-text truncate">${i + 1}. ${m["Nama"] || "-"}</p>
+              <p class="text-[10px] th-muted">${m["KelasID"] || "-"} &bull; ${m["Jantina"] || "-"}</p>
+            </div>
           </div>
           <span class="text-[11px] th-accent-text font-semibold shrink-0">Profil &rsaquo;</span>
         </div>`;
@@ -1201,6 +1352,11 @@ async function saveRecord(e) {
   const formData = new FormData(e.target);
   let record = {};
   formData.forEach((v, k) => record[k] = v);
+
+  // Kekalkan pautan Foto sedia ada semasa mengedit rekod
+  if (existingItem && existingItem["Foto"]) {
+    record["Foto"] = existingItem["Foto"];
+  }
 
   const payload = {
     email: userEmail,
