@@ -1,4 +1,4 @@
-const CACHE_NAME = "ppki-smk-bahang-v8";
+const CACHE_NAME = "ppki-smk-bahang-v9";
 const ASSETS = [
   "./",
   "./index.html",
@@ -31,13 +31,10 @@ self.addEventListener("fetch", event => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-
-  // Jangan cache permintaan API Google Apps Script
   if (url.hostname.includes("script.google.com") || url.hostname.includes("googleusercontent.com")) {
     return;
   }
 
-  // Network-first untuk fail utama supaya perubahan di GitHub Pages cepat sampai ke telefon
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(req)
