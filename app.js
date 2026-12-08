@@ -14,11 +14,15 @@ let activePhotoFieldTarget = "Foto";
 
 let revealedIds = new Set();
 
+function toUpperClean(val) {
+  return String(val ?? "").trim().toUpperCase();
+}
+
 // Ekstrak Tarikh Lahir (DD/MM/YYYY), Format IC (YYMMDD-PB-XXXX) & Jantina daripada No Kad Pengenalan
 function parseMalaysianIC(rawIc) {
   const digits = String(rawIc || "").replace(/\D/g, "");
   if (digits.length < 6) {
-    return { formattedIc: String(rawIc || "").trim(), dob: "", jantina: "" };
+    return { formattedIc: toUpperClean(rawIc), dob: "", jantina: "" };
   }
 
   const yy = parseInt(digits.slice(0, 2), 10);
@@ -47,7 +51,7 @@ function parseMalaysianIC(rawIc) {
 
   const formattedIc = digits.length === 12
     ? `${digits.slice(0, 6)}-${digits.slice(6, 8)}-${digits.slice(8, 12)}`
-    : String(rawIc || "").trim();
+    : toUpperClean(rawIc);
 
   return { formattedIc, dob, jantina };
 }
@@ -65,9 +69,9 @@ function handleIcInputAutoFill(inputEl) {
   const digits = String(inputEl.value || "").replace(/\D/g, "");
   if (digits.length === 12) {
     inputEl.value = parsed.formattedIc;
-    const jantinaInput = inputEl.form.querySelector('[name="Jantina"]');
-    if (jantinaInput && !String(jantinaInput.value || "").trim() && parsed.jantina) {
-      jantinaInput.value = parsed.jantina;
+    const jantinaSelect = inputEl.form.querySelector('[name="Jantina"]');
+    if (jantinaSelect && !String(jantinaSelect.value || "").trim() && parsed.jantina) {
+      jantinaSelect.value = parsed.jantina;
     }
   }
 }
@@ -88,7 +92,7 @@ function maskOKU(val) {
 
 function maskPhone(val) {
   const s = String(val || "").trim();
-  if (!s || s === "-" || s.toLowerCase().includes("tiada")) return s || "Tiada No. Tel";
+  if (!s || s === "-" || s.toLowerCase().includes("tiada")) return s || "TIADA NO. TEL";
   const digits = s.replace(/\D/g, "");
   if (digits.length < 6) return "••••" + digits.slice(-2);
   return digits.slice(0, 3) + "-••••" + digits.slice(-4);
@@ -452,8 +456,8 @@ function generateUniqueId(sheetName) {
 }
 
 function isEmptyFieldValue(val) {
-  const s = String(val ?? "").trim();
-  return s === "" || s === "-";
+  const s = String(val ?? "").trim().toUpperCase();
+  return s === "" || s === "-" || s === "N/A";
 }
 
 function normStr(val) {
@@ -462,7 +466,7 @@ function normStr(val) {
 
 function findGuruByNameOrId(rawRef) {
   const ref = normStr(rawRef);
-  if (!ref) return null;
+  if (!ref || ref === "n/a" || ref === "tiada") return null;
   return db.Guru.find(g => normStr(g["GuruID"]) === ref || normStr(g["Nama"]) === ref) || null;
 }
 
@@ -503,6 +507,66 @@ function getGuruRolesInKelas(guru, kelas) {
     const val = normStr(kelas[field]);
     return val && (val === gId || val === gName);
   });
+}
+
+// Senarai pilihan dropdown standard (HURUF BESAR)
+function getDropdownOptions(sheetName, fieldName, currentValue = "") {
+  const valUpper = toUpperClean(currentValue);
+  let options = [];
+
+  if (sheetName === "Murid") {
+    if (fieldName === "Jantina") {
+      options = ["LELAKI", "PEREMPUAN"];
+    } else if (fieldName === "KelasID") {
+      const set = new Set(
+        db.Kelas.map(k => toUpperClean(k["Nama Kelas"])).filter(Boolean)
+      );
+      db.Murid.forEach(m => {
+        const kv = toUpperClean(m["KelasID"]);
+        if (kv) set.add(kv);
+      });
+      options = Array.from(set);
+    } else if (fieldName === "Rumah Sukan") {
+      options = ["TIADA", "BLAZE", "SONIC", "FLASH", "VELOCITY"];
+    } else if (fieldName === "Persatuan") {
+      options = ["TIADA", "PENGAKAP ISTIMEWA"];
+    } else if (fieldName === "Kelab") {
+      options = ["TIADA", "PENCINTA ALAM SEKITAR"];
+    } else if (fieldName === "Permainan") {
+      options = ["TIADA", "BADMINTON"];
+    }
+  } else if (sheetName === "Kelas") {
+    if (fieldName === "Kemahiran") {
+      const set = new Set(
+        db.Kelas.map(k => toUpperClean(k["Kemahiran"])).filter(Boolean)
+      );
+      options = Array.from(set);
+    } else if (fieldName === "Guru Kelas") {
+      const set = new Set(
+        db.Guru.map(g => toUpperClean(g["Nama"])).filter(Boolean)
+      );
+      options = Array.from(set);
+    } else if (["GKVS PASTRI", "GKVS OPT", "GKAV", "GDKKV"].includes(fieldName)) {
+      const set = new Set(["N/A"]);
+      db.Guru.forEach(g => {
+        const nama = toUpperClean(g["Nama"]);
+        if (nama) set.add(nama);
+      });
+      options = Array.from(set);
+    }
+  } else if (sheetName === "Guru") {
+    if (fieldName === "Jawatan") {
+      const set = new Set(
+        db.Guru.map(g => toUpperClean(g["Jawatan"])).filter(Boolean)
+      );
+      options = Array.from(set);
+    }
+  }
+
+  if (valUpper && !options.some(o => o.toUpperCase() === valUpper)) {
+    options.unshift(valUpper);
+  }
+  return options;
 }
 
 if ("serviceWorker" in navigator) {
@@ -702,16 +766,16 @@ async function loadData() {
 }
 
 function getKelasOptions() {
-  const kelasSet = new Set(db.Kelas.map(k => String(k["Nama Kelas"] || "").trim()).filter(Boolean));
+  const kelasSet = new Set(db.Kelas.map(k => toUpperClean(k["Nama Kelas"])).filter(Boolean));
   db.Murid.forEach(m => {
-    const k = String(m["KelasID"] || "").trim();
+    const k = toUpperClean(m["KelasID"]);
     if (k) kelasSet.add(k);
   });
   return Array.from(kelasSet);
 }
 
 function getJawatanOptions() {
-  const jawatanSet = new Set(db.Guru.map(g => String(g["Jawatan"] || "").trim()).filter(Boolean));
+  const jawatanSet = new Set(db.Guru.map(g => toUpperClean(g["Jawatan"])).filter(Boolean));
   return Array.from(jawatanSet);
 }
 
@@ -721,7 +785,7 @@ function getDefaultFilterVal(tab, mode) {
       const list = getKelasOptions();
       return list.length > 0 ? list[0] : "ALL";
     }
-    if (mode === "jantina") return "Lelaki";
+    if (mode === "jantina") return "LELAKI";
   } else if (tab === "Guru" && mode === "jawatan") {
     const list = getJawatanOptions();
     return list.length > 0 ? list[0] : "ALL";
@@ -811,16 +875,16 @@ function renderFilterBar() {
       html += `<div class="pt-0.5">
         <select onchange="setFilterValue(this.value)" class="w-full sm:w-64 border th-input rounded-xl px-3 py-2 text-xs font-semibold">
           ${kelasList.map(k => {
-            const label = k === "ALL" ? "Semua Kelas" : k;
-            const selected = filterValue === k ? "selected" : "";
+            const label = k === "ALL" ? "SEMUA KELAS" : k;
+            const selected = toUpperClean(filterValue) === toUpperClean(k) ? "selected" : "";
             return `<option value="${escAttr(k)}" ${selected}>${label}</option>`;
           }).join("")}
         </select>
       </div>`;
     } else if (filterMode === "jantina") {
-      const jantinaList = ["Lelaki", "Perempuan", "ALL"];
+      const jantinaList = ["LELAKI", "PEREMPUAN", "ALL"];
       html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-        ${jantinaList.map(j => `<button type="button" onclick="setFilterValue('${j}')" class="${subPillClass(filterValue === j)}">${j === "ALL" ? "Semua Jantina" : j}</button>`).join("")}
+        ${jantinaList.map(j => `<button type="button" onclick="setFilterValue('${j}')" class="${subPillClass(toUpperClean(filterValue) === j)}">${j === "ALL" ? "SEMUA JANTINA" : j}</button>`).join("")}
       </div>`;
     }
     bar.innerHTML = html;
@@ -834,7 +898,7 @@ function renderFilterBar() {
     if (filterMode === "jawatan") {
       const jawatanList = [...getJawatanOptions(), "ALL"];
       html += `<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
-        ${jawatanList.map(j => `<button type="button" onclick="setFilterValue('${escAttr(j)}')" class="${subPillClass(filterValue === j)}">${j === "ALL" ? "Semua Jawatan" : j}</button>`).join("")}
+        ${jawatanList.map(j => `<button type="button" onclick="setFilterValue('${escAttr(j)}')" class="${subPillClass(toUpperClean(filterValue) === toUpperClean(j))}">${j === "ALL" ? "SEMUA JAWATAN" : j}</button>`).join("")}
       </div>`;
     }
     bar.innerHTML = html;
@@ -886,16 +950,15 @@ function renderDashboard() {
   }
 
   if (dashSettings.showJantina) {
-    const lelaki = db.Murid.filter(m => String(m["Jantina"] || "").toLowerCase().startsWith("l")).length;
-    const perempuan = db.Murid.filter(m => String(m["Jantina"] || "").toLowerCase().startsWith("p")).length;
+    const lelaki = db.Murid.filter(m => String(m["Jantina"] || "").trim().toUpperCase().startsWith("L")).length;
+    const perempuan = db.Murid.filter(m => String(m["Jantina"] || "").trim().toUpperCase().startsWith("P")).length;
     const pctL = totalMurid ? Math.round((lelaki / totalMurid) * 100) : 0;
-    const pctP = totalMurid ? 100 - pctL : 0;
 
     html += `<div class="th-card border rounded-2xl p-4 shadow-sm">
       <h3 class="font-bold text-sm th-text mb-3">Pecahan Jantina Murid</h3>
       <div class="flex justify-between text-xs font-semibold mb-1.5">
-        <span class="text-blue-500">Lelaki: ${lelaki} (${pctL}%)</span>
-        <span class="text-pink-500">Perempuan: ${perempuan} (${pctP}%)</span>
+        <span class="text-blue-500">LELAKI: ${lelaki} (${pctL}%)</span>
+        <span class="text-pink-500">PEREMPUAN: ${perempuan} (${totalMurid ? 100 - pctL : 0}%)</span>
       </div>
       <div class="w-full h-3 bg-pink-300/60 rounded-full overflow-hidden flex">
         <div class="bg-blue-600 h-full" style="width: ${pctL}%"></div>
@@ -905,9 +968,12 @@ function renderDashboard() {
 
   if (dashSettings.showMuridPerKelas) {
     const classCounts = {};
-    db.Kelas.forEach(k => { if (k["Nama Kelas"]) classCounts[k["Nama Kelas"]] = 0; });
+    db.Kelas.forEach(k => {
+      const nk = toUpperClean(k["Nama Kelas"]);
+      if (nk) classCounts[nk] = 0;
+    });
     db.Murid.forEach(m => {
-      const k = m["KelasID"] || "Tiada Kelas";
+      const k = toUpperClean(m["KelasID"]) || "TIADA KELAS";
       classCounts[k] = (classCounts[k] || 0) + 1;
     });
 
@@ -927,7 +993,7 @@ function renderDashboard() {
   if (dashSettings.showGuruJawatan) {
     const roleCounts = {};
     db.Guru.forEach(g => {
-      const role = (g["Jawatan"] || "Lain-lain").trim();
+      const role = toUpperClean(g["Jawatan"]) || "LAIN-LAIN";
       roleCounts[role] = (roleCounts[role] || 0) + 1;
     });
 
@@ -1376,11 +1442,12 @@ function renderEntityModal(type, item) {
     }
 
     const val = isEmptyFieldValue(rawVal) ? "-" : String(rawVal).trim();
+    const displayLabel = (type === "Murid" && f === "KelasID") ? "Kelas" : f;
 
     if (f === "No Telefon" && hasValidPhone(val)) {
       return `<div onclick="openCallOptions(event, '${escAttr(item["Nama"] || "")}', '${escAttr(val)}')" class="th-card-sub border th-border rounded-xl px-3.5 py-2.5 flex justify-between items-center cursor-pointer active:opacity-80">
         <div>
-          <p class="text-[11px] th-muted font-medium">${f}</p>
+          <p class="text-[11px] th-muted font-medium">${displayLabel}</p>
           <p class="text-sm font-semibold th-text mt-0.5 break-words">${val}</p>
         </div>
         <span class="bg-emerald-600/15 text-emerald-500 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-xs font-bold shrink-0">&#128222; Call</span>
@@ -1411,7 +1478,7 @@ function renderEntityModal(type, item) {
           <div class="flex items-center gap-2.5 min-w-0">
             ${getAvatarHtml(guruObj["Foto"], "w-10 h-11", "rounded-lg")}
             <div class="min-w-0">
-              <p class="text-[11px] opacity-80 font-medium">${f}</p>
+              <p class="text-[11px] opacity-80 font-medium">${displayLabel}</p>
               <p class="text-sm font-bold mt-0.5 truncate">${gName}</p>
             </div>
           </div>
@@ -1421,7 +1488,7 @@ function renderEntityModal(type, item) {
     }
 
     return `<div class="th-card-sub border th-border rounded-xl px-3.5 py-2.5">
-      <p class="text-[11px] th-muted font-medium">${f}</p>
+      <p class="text-[11px] th-muted font-medium">${displayLabel}</p>
       <p class="text-sm font-semibold th-text mt-0.5 break-words">${val}</p>
     </div>`;
   }).join("");
@@ -1607,6 +1674,15 @@ function openEditModal(idx = null) {
   openEditModalRecord(currentTab, item);
 }
 
+function getFieldPlaceholder(sheetName, fieldName) {
+  if (fieldName === "No Kad OKU") return "CONTOH: LD010223000123";
+  if (fieldName === "No Telefon") return "CONTOH: 012-3456789";
+  if (fieldName === "Alamat Email") return "CONTOH: NAMA@MOE-DL.EDU.MY";
+  if (fieldName === "No Kad Pengenalan") return "CONTOH: 090617-12-1673";
+  if (fieldName === "Tarikh Lahir") return "DD/MM/YYYY";
+  return "";
+}
+
 function openEditModalRecord(targetTab, item = null) {
   if (item && !canDo(targetTab, "edit")) return;
   if (!item && !canDo(targetTab, "add")) return;
@@ -1622,11 +1698,29 @@ function openEditModalRecord(targetTab, item = null) {
   const autoId = !item ? generateUniqueId(targetTab) : "";
   const fields = getSchemas()[targetTab];
 
+  const dropdownFieldsBySheet = {
+    Murid: ["Jantina", "KelasID", "Rumah Sukan", "Persatuan", "Kelab", "Permainan"],
+    Kelas: ["Kemahiran", "Guru Kelas", "GKVS PASTRI", "GKVS OPT", "GKAV", "GDKKV"],
+    Guru: ["Jawatan"]
+  };
+
+  const activeDropdowns = dropdownFieldsBySheet[targetTab] || [];
+
   document.getElementById("recordForm").innerHTML = fields.map(f => {
     const isKeyField = f === keyFields[targetTab];
     const isReadOnly = Boolean(item && isKeyField);
-    const rawVal = item ? item[f] : (isKeyField ? autoId : "");
-    const val = String(rawVal || "").replace(/"/g, "&quot;");
+    const displayLabel = (targetTab === "Murid" && f === "KelasID") ? "Kelas" : f;
+
+    let defaultVal = "";
+    if (!item) {
+      if (isKeyField) defaultVal = autoId;
+      else if (targetTab === "Murid" && ["Rumah Sukan", "Persatuan", "Kelab", "Permainan"].includes(f)) defaultVal = "TIADA";
+      else if (targetTab === "Kelas" && ["GKVS PASTRI", "GKVS OPT", "GKAV", "GDKKV"].includes(f)) defaultVal = "N/A";
+    }
+
+    const rawVal = item ? item[f] : defaultVal;
+    const valUpper = toUpperClean(rawVal);
+    const valAttr = String(rawVal || "").replace(/"/g, "&quot;");
 
     if (f === "Privilege") {
       const levels = (currentUser && currentUser.isAdmin)
@@ -1635,7 +1729,7 @@ function openEditModalRecord(targetTab, item = null) {
       return `<div>
         <label class="block text-xs font-semibold th-muted mb-1">Tahap Kuasa (Privilege)</label>
         <select name="Privilege" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
-          ${levels.map(l => `<option value="${l}" ${val === l ? "selected" : ""}>${l}</option>`).join("")}
+          ${levels.map(l => `<option value="${l}" ${rawVal === l ? "selected" : ""}>${l}</option>`).join("")}
         </select>
       </div>`;
     }
@@ -1644,29 +1738,35 @@ function openEditModalRecord(targetTab, item = null) {
       return `<div>
         <label class="block text-xs font-semibold th-muted mb-1">Akses Login</label>
         <select name="Akses" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
-          <option value="Allowed" ${val === "Allowed" ? "selected" : ""}>Allowed</option>
-          <option value="Blocked" ${val !== "Allowed" ? "selected" : ""}>Blocked</option>
+          <option value="Allowed" ${rawVal === "Allowed" ? "selected" : ""}>Allowed</option>
+          <option value="Blocked" ${rawVal !== "Allowed" ? "selected" : ""}>Blocked</option>
         </select>
       </div>`;
     }
 
-    if (targetTab === "Murid" && f === "No Kad Pengenalan") {
+    if (activeDropdowns.includes(f)) {
+      const opts = getDropdownOptions(targetTab, f, valUpper);
+      const emptyOptionHtml = (!item && opts.length === 0)
+        ? `<option value="">-- TIADA PILIHAN SEDIA ADA --</option>`
+        : `<option value="">-- PILIH ${escAttr(displayLabel.toUpperCase())} --</option>`;
+
       return `<div>
-        <label class="block text-xs font-semibold th-muted mb-1">${f} <span class="text-[10px] opacity-75">(Auto-jana Tarikh Lahir)</span></label>
-        <input name="${f}" value="${val}" placeholder="Contoh: 090617-12-1673" oninput="handleIcInputAutoFill(this)" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
+        <label class="block text-xs font-semibold th-muted mb-1">${displayLabel}</label>
+        <select name="${f}" class="w-full border th-input rounded-lg px-3 py-2 text-sm font-medium">
+          ${emptyOptionHtml}
+          ${opts.map(opt => `<option value="${escAttr(opt)}" ${valUpper === opt.toUpperCase() ? "selected" : ""}>${opt}</option>`).join("")}
+        </select>
       </div>`;
     }
 
-    if (targetTab === "Murid" && f === "Tarikh Lahir") {
-      return `<div>
-        <label class="block text-xs font-semibold th-muted mb-1">${f} <span class="text-[10px] opacity-75">(DD/MM/YYYY)</span></label>
-        <input name="${f}" value="${val}" placeholder="DD/MM/YYYY" class="w-full border th-input rounded-lg px-3 py-2 text-sm">
-      </div>`;
-    }
+    const placeholder = getFieldPlaceholder(targetTab, f);
+    const phAttr = placeholder ? `placeholder="${escAttr(placeholder)}"` : "";
+    const icAttr = (targetTab === "Murid" && f === "No Kad Pengenalan") ? `oninput="handleIcInputAutoFill(this)"` : "";
+    const upperClass = isReadOnly ? "" : " uppercase";
 
     return `<div>
-      <label class="block text-xs font-semibold th-muted mb-1">${f}${!item && isKeyField ? ' <span class="text-[10px] opacity-75">(Auto)</span>' : ""}</label>
-      <input name="${f}" value="${val}" ${isReadOnly ? "readonly class='w-full border th-input-readonly rounded-lg px-3 py-2 text-sm'" : "class='w-full border th-input rounded-lg px-3 py-2 text-sm'"}>
+      <label class="block text-xs font-semibold th-muted mb-1">${displayLabel}${!item && isKeyField ? ' <span class="text-[10px] opacity-75">(Auto)</span>' : ""}</label>
+      <input name="${f}" value="${valAttr}" ${phAttr} ${icAttr} ${isReadOnly ? "readonly class='w-full border th-input-readonly rounded-lg px-3 py-2 text-sm'" : `class='w-full border th-input${upperClass} rounded-lg px-3 py-2 text-sm'`}>
     </div>`;
   }).join("");
 
@@ -1691,7 +1791,13 @@ async function saveRecord(e) {
 
     const formData = new FormData(e.target);
     let record = {};
-    formData.forEach((v, k) => record[k] = v);
+    formData.forEach((v, k) => {
+      if (k === "Privilege" || k === "Akses") {
+        record[k] = String(v || "").trim();
+      } else {
+        record[k] = toUpperClean(v);
+      }
+    });
 
     if (targetSheet === "Murid" && record["No Kad Pengenalan"] !== undefined) {
       const parsed = parseMalaysianIC(record["No Kad Pengenalan"]);
