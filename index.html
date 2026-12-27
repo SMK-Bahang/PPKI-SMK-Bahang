@@ -2,7 +2,7 @@
 <html lang="ms" data-theme="dark" data-font="normal">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
   <title>PPKI SMK Bahang</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="icon-512.png">
@@ -10,6 +10,19 @@
   <meta id="themeColorMeta" name="theme-color" content="#0f172a">
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      margin: 0;
+      padding: 0;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
+      -webkit-text-size-adjust: 100%;
+    }
+
     /* Skala Saiz Tulisan (3 Tahap) */
     html[data-font="normal"] { font-size: 16px; }
     html[data-font="medium"] { font-size: 18.5px; }
@@ -79,7 +92,13 @@
       --hero-to: #5b21b6;
     }
 
-    body { background-color: var(--bg-page); color: var(--text-main); transition: background-color 0.2s, color 0.2s; }
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      min-height: 100dvh;
+      transition: background-color 0.2s, color 0.2s;
+    }
+
     .th-header { background-color: var(--bg-header); }
     .th-header-btn { background-color: var(--bg-header-btn); }
     .th-card { background-color: var(--bg-card); border-color: var(--border-color); }
@@ -93,13 +112,22 @@
     .th-hero { background: linear-gradient(135deg, var(--hero-from), var(--hero-to)); color: #ffffff; }
     .th-input { background-color: var(--bg-card); color: var(--text-main); border-color: var(--border-color); }
     .th-input-readonly { background-color: var(--bg-card-sub); color: var(--text-muted); border-color: var(--border-color); }
+
+    #view-Dashboard, #view-List, #view-Tetapan, #filterBar, #listContainer, #recordForm, #viewModalBody {
+      width: 100%;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    input, select, textarea, button { max-width: 100%; }
+    img { max-width: 100%; height: auto; }
   </style>
 </head>
 <body class="pb-24">
 
   <!-- Skrin Log Masuk Berperingkat (Emel -> Password / Set Password) -->
-  <div id="loginScreen" class="fixed inset-0 th-header flex items-center justify-center p-6 z-50">
-    <div class="th-card border rounded-2xl p-6 w-full max-w-sm shadow-xl text-center">
+  <div id="loginScreen" class="fixed inset-0 th-header flex items-center justify-center p-4 sm:p-6 z-50 overflow-y-auto">
+    <div class="th-card border rounded-2xl p-5 sm:p-6 w-full max-w-sm shadow-xl text-center">
       <h1 class="text-xl font-bold th-accent-text">PPKI SMK Bahang</h1>
 
       <form id="stepEmail" onsubmit="checkEmailStep(event)" class="mt-1">
@@ -134,31 +162,31 @@
   </div>
 
   <!-- Header -->
-  <header class="th-header text-white p-4 sticky top-0 z-30 shadow">
-    <div class="flex justify-between items-center max-w-2xl mx-auto gap-2">
-      <div class="min-w-0">
-        <h1 class="font-bold text-lg truncate">PPKI SMK Bahang</h1>
+  <header class="th-header text-white px-3 sm:px-4 py-3 sm:py-4 sticky top-0 z-30 shadow">
+    <div class="w-full max-w-2xl mx-auto flex justify-between items-center gap-2">
+      <div class="min-w-0 flex-1">
+        <h1 class="font-bold text-base sm:text-lg truncate">PPKI SMK Bahang</h1>
         <p id="userBadge" class="text-xs text-white/80 truncate">Sistem Maklumat Murid, Kelas &amp; Guru</p>
       </div>
       <div class="text-right shrink-0">
-        <div class="inline-flex items-center gap-1.5">
-          <button onclick="cycleTheme()" title="Tukar Tema" class="th-header-btn hover:opacity-90 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-medium">
+        <div class="inline-flex items-center gap-1 sm:gap-1.5">
+          <button onclick="cycleTheme()" title="Tukar Tema" class="th-header-btn hover:opacity-90 active:scale-95 transition px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium">
             <span id="themeIcon">&#127912;</span>
           </button>
-          <button onclick="loadData()" id="syncBtn" class="th-header-btn hover:opacity-90 active:scale-95 transition px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5">
+          <button onclick="loadData()" id="syncBtn" class="th-header-btn hover:opacity-90 active:scale-95 transition px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1">
             <span>&#8635;</span> <span>Sync</span>
           </button>
-          <button onclick="if(confirm('Log keluar dari akaun ini?')) logout()" title="Log Keluar" class="bg-red-500/90 hover:bg-red-500 active:scale-95 transition px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1">
+          <button onclick="if(confirm('Log keluar dari akaun ini?')) logout()" title="Log Keluar" class="bg-red-500/90 hover:bg-red-500 active:scale-95 transition px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1">
             <span>&#9211;</span> <span class="hidden sm:inline">Logout</span>
           </button>
         </div>
-        <p id="lastSyncText" class="text-[10px] text-white/75 mt-1">Last sync: -</p>
+        <p id="lastSyncText" class="text-[10px] text-white/75 mt-1 truncate">Last sync: -</p>
       </div>
     </div>
   </header>
 
   <!-- Kandungan Utama -->
-  <main class="max-w-2xl mx-auto p-4">
+  <main class="w-full max-w-2xl mx-auto px-3 sm:px-4 py-4">
     <div id="loading" class="text-center py-10 th-muted text-sm hidden">Memuatkan data...</div>
 
     <!-- Seksyen 1: Dashboard (Homepage) -->
@@ -166,10 +194,10 @@
 
     <!-- Seksyen 2: Senarai Murid / Kelas / Guru -->
     <section id="view-List" class="hidden">
-      <div class="flex gap-2 mb-3">
+      <div class="flex flex-col sm:flex-row gap-2 mb-3">
         <input id="searchBox" oninput="renderList()" type="text" placeholder="Cari nama murid, No. IC, kelas..."
-          class="flex-1 border th-input rounded-xl px-3 py-2 text-sm shadow-sm focus:outline-none">
-        <button onclick="openEditModal(null)" id="addBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm whitespace-nowrap">+ Murid Baru</button>
+          class="flex-1 min-w-0 border th-input rounded-xl px-3 py-2 text-sm shadow-sm focus:outline-none">
+        <button onclick="openEditModal(null)" id="addBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm whitespace-nowrap shrink-0">+ Murid Baru</button>
       </div>
 
       <div id="filterBar" class="mb-3 space-y-2"></div>
@@ -181,29 +209,29 @@
   </main>
 
   <!-- Navigasi Bawah -->
-  <nav class="fixed bottom-0 inset-x-0 th-card border-t flex justify-around py-2 z-30 shadow-inner">
-    <button onclick="switchTab('Dashboard')" id="tab-Dashboard" class="tab-btn th-accent-text font-bold text-xs py-1 px-2 flex flex-col items-center">
-      <span class="text-base">&#127968;</span><span>Dashboard</span>
+  <nav class="fixed bottom-0 inset-x-0 th-card border-t grid grid-cols-5 px-1 py-1.5 z-30 shadow-inner" style="padding-bottom: max(0.375rem, env(safe-area-inset-bottom));">
+    <button onclick="switchTab('Dashboard')" id="tab-Dashboard" class="tab-btn th-accent-text font-bold text-[11px] sm:text-xs py-1 px-1 flex flex-col items-center min-w-0">
+      <span class="text-base leading-none">&#127968;</span><span class="truncate w-full text-center mt-0.5">Dashboard</span>
     </button>
-    <button onclick="switchTab('Murid')" id="tab-Murid" class="tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center">
-      <span class="text-base">&#127891;</span><span>Murid</span>
+    <button onclick="switchTab('Murid')" id="tab-Murid" class="tab-btn th-muted text-[11px] sm:text-xs py-1 px-1 flex flex-col items-center min-w-0">
+      <span class="text-base leading-none">&#127891;</span><span class="truncate w-full text-center mt-0.5">Murid</span>
     </button>
-    <button onclick="switchTab('Kelas')" id="tab-Kelas" class="tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center">
-      <span class="text-base">&#127979;</span><span>Kelas</span>
+    <button onclick="switchTab('Kelas')" id="tab-Kelas" class="tab-btn th-muted text-[11px] sm:text-xs py-1 px-1 flex flex-col items-center min-w-0">
+      <span class="text-base leading-none">&#127979;</span><span class="truncate w-full text-center mt-0.5">Kelas</span>
     </button>
-    <button onclick="switchTab('Guru')" id="tab-Guru" class="tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center">
-      <span class="text-base">&#128105;&#8205;&#127979;</span><span>Guru</span>
+    <button onclick="switchTab('Guru')" id="tab-Guru" class="tab-btn th-muted text-[11px] sm:text-xs py-1 px-1 flex flex-col items-center min-w-0">
+      <span class="text-base leading-none">&#128105;&#8205;&#127979;</span><span class="truncate w-full text-center mt-0.5">Guru</span>
     </button>
-    <button onclick="switchTab('Tetapan')" id="tab-Tetapan" class="tab-btn th-muted text-xs py-1 px-2 flex flex-col items-center">
-      <span class="text-base">&#9881;&#65039;</span><span>Tetapan</span>
+    <button onclick="switchTab('Tetapan')" id="tab-Tetapan" class="tab-btn th-muted text-[11px] sm:text-xs py-1 px-1 flex flex-col items-center min-w-0">
+      <span class="text-base leading-none">&#9881;&#65039;</span><span class="truncate w-full text-center mt-0.5">Tetapan</span>
     </button>
   </nav>
 
   <!-- Modal 1: Paparan Butiran (Ikon Tutup di Atas Kanan Sebelah Edit) -->
-  <div id="viewModal" onclick="if(event.target===this) closeViewModal()" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-40">
-    <div class="th-card border rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5 shadow-2xl">
+  <div id="viewModal" onclick="if(event.target===this) closeViewModal()" class="fixed inset-0 bg-black/60 hidden items-end sm:items-center justify-center p-0 sm:p-4 z-40">
+    <div class="th-card border rounded-t-3xl sm:rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 shadow-2xl">
       <div class="flex justify-between items-center gap-2 border-b th-border pb-3 mb-3">
-        <h2 id="viewModalTitle" class="font-bold text-lg th-text truncate">Maklumat Rekod</h2>
+        <h2 id="viewModalTitle" class="font-bold text-base sm:text-lg th-text truncate min-w-0">Maklumat Rekod</h2>
         <div id="viewModalActions" class="flex items-center gap-1.5 shrink-0"></div>
       </div>
       <div id="viewModalBody" class="space-y-2.5"></div>
@@ -211,9 +239,9 @@
   </div>
 
   <!-- Modal 2: Borang Tambah / Edit -->
-  <div id="editModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-40">
-    <div class="th-card border rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5 shadow-2xl">
-      <h2 id="modalTitle" class="font-bold text-lg mb-3 th-text">Edit Maklumat</h2>
+  <div id="editModal" class="fixed inset-0 bg-black/60 hidden items-end sm:items-center justify-center p-0 sm:p-4 z-40">
+    <div class="th-card border rounded-t-3xl sm:rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 shadow-2xl">
+      <h2 id="modalTitle" class="font-bold text-base sm:text-lg mb-3 th-text">Edit Maklumat</h2>
       <form id="recordForm" onsubmit="saveRecord(event)" class="space-y-3"></form>
       <div class="flex gap-2 mt-5">
         <button type="button" onclick="closeEditModal()" class="flex-1 th-card-sub border th-text py-2.5 rounded-xl text-sm font-semibold">Batal</button>
@@ -223,12 +251,12 @@
   </div>
 
   <!-- Modal 3: Pilihan Panggilan (Phone / WhatsApp) -->
-  <div id="callModal" onclick="if(event.target===this) closeCallModal()" class="fixed inset-0 bg-black/65 hidden items-end sm:items-center justify-center p-4 z-50">
+  <div id="callModal" onclick="if(event.target===this) closeCallModal()" class="fixed inset-0 bg-black/65 hidden items-end sm:items-center justify-center p-3 sm:p-4 z-50">
     <div class="th-card border rounded-2xl w-full max-w-sm p-5 shadow-2xl">
       <div class="text-center mb-4">
         <p class="text-xs th-muted font-medium">Hubungi</p>
         <h3 id="callModalName" class="font-bold text-base th-text mt-0.5 truncate">-</h3>
-        <p id="callModalNumber" class="text-sm font-mono th-accent-text font-semibold mt-1">-</p>
+        <p id="callModalNumber" class="text-sm font-mono th-accent-text font-semibold mt-1 break-all">-</p>
       </div>
       <div class="space-y-2.5">
         <a id="callPhoneLink" href="#" onclick="closeCallModal()" class="w-full bg-blue-600 hover:bg-blue-500 text-white py-3 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
@@ -249,10 +277,10 @@
   <div id="photoLightbox" onclick="closePhotoLightbox()" class="fixed inset-0 bg-black/90 hidden flex-col items-center justify-center p-4 z-50">
     <button type="button" onclick="closePhotoLightbox()" title="Tutup" class="absolute top-4 right-4 bg-white/15 hover:bg-white/25 text-white w-10 h-10 rounded-full text-lg font-bold flex items-center justify-center">&#10005;</button>
     <div onclick="event.stopPropagation()" class="max-w-md w-full flex flex-col items-center">
-      <img id="lightboxImg" src="" alt="Gambar Pengenalan" class="max-h-[75vh] w-auto max-w-full rounded-2xl border-2 border-white/20 shadow-2xl object-contain bg-slate-900">
+      <img id="lightboxImg" src="" alt="Gambar Pengenalan" class="max-h-[75dvh] w-auto max-w-full rounded-2xl border-2 border-white/20 shadow-2xl object-contain bg-slate-900">
       <div class="mt-3 text-center px-3">
-        <p id="lightboxName" class="text-white font-bold text-lg leading-snug">-</p>
-        <p id="lightboxSub" class="text-slate-300 text-xs mt-0.5">-</p>
+        <p id="lightboxName" class="text-white font-bold text-base sm:text-lg leading-snug break-words">-</p>
+        <p id="lightboxSub" class="text-slate-300 text-xs mt-0.5 break-words">-</p>
       </div>
     </div>
   </div>
